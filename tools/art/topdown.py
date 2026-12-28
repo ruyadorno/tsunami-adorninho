@@ -9,6 +9,7 @@ A pose here is an Escape pose plus:
   heading  degrees he runs to the viewer's right of straight down the screen (0 faces the viewer)
   look     degrees his head turns further than his body
   lean     degrees his whole body tips to the viewer's right, pivoting on his feet
+  flip     degrees his whole body has turned head over heels, forward, about his middle
 """
 import math
 
@@ -22,24 +23,30 @@ W, H, X0, Y0 = 72, 72, -36, -7
 FEET_ROW = H + Y0     # image row of the ground under him
 
 
-def view_matrix(lean=0.0, cam=CAM):
-    g, f = math.radians(-lean), math.radians(cam)
+PIVOT = np.array([0.0, 17.0, 0.0])   # the middle of him, which a flip turns about
+
+
+def view_matrix(lean=0.0, cam=CAM, flip=0.0):
+    """Model space to view space: a rotation and where the model's origin lands."""
+    g, f, t = math.radians(-lean), math.radians(cam), math.radians(flip)
     rz = np.array([[math.cos(g), -math.sin(g), 0], [math.sin(g), math.cos(g), 0], [0, 0, 1]])
     rx = np.array([[1, 0, 0], [0, math.cos(f), -math.sin(f)], [0, math.sin(f), math.cos(f)]])
-    return rx @ rz
+    fl = np.array([[1, 0, 0], [0, math.cos(t), -math.sin(t)], [0, math.sin(t), math.cos(t)]])
+    A = rx @ rz @ fl
+    return A, rx @ rz @ (PIVOT - fl @ PIVOT)
 
 
-def face(im, S, matpx, info, R):
+def face(im, S, matpx, info, R, shift):
     """The Escape game's face, painted where the turned head shows it."""
     px = im.load()
     Hd = info['Hd']
     mode = info['face']
     skin = {S.matnames.index('skin'), S.matnames.index('blush')}
-    centre = R @ Hd((0, 0, 0))
+    centre = R @ Hd((0, 0, 0)) + shift
 
     def proj(az, el):
         a, e = math.radians(az), math.radians(el)
-        p = R @ Hd((A.RX * math.cos(e) * math.cos(a), A.RY * math.sin(e), A.RZ * math.cos(e) * math.sin(a)))
+        p = R @ Hd((A.RX * math.cos(e) * math.cos(a), A.RY * math.sin(e), A.RZ * math.cos(e) * math.sin(a))) + shift
         n = p - centre
         return p[0] - X0, (Y0 + H) - p[1], n[2] / np.linalg.norm(n)
 
@@ -138,12 +145,15 @@ def sprite(pose=None, outfit='aloha', ss=4, cam=CAM):
     heading = P.pop('heading', 0.0)
     look = P.pop('look', 0.0)
     lean = P.pop('lean', 0.0)
+    flip = P.pop('flip', 0.0)
+    rise = P.pop('rise', 0.0)   # pixels the figure sits higher in its frame, for a move that needs room under him
     P['body_yaw'] = 90.0 - heading
     P['head_yaw'] = 90.0 - heading - look
     S, ov, info = A.build(outfit, P)
-    R = view_matrix(lean, cam)
-    S.view = R
+    R, shift = view_matrix(lean, cam, flip)
+    shift = shift + np.array([0.0, rise, 0.0])
+    S.view, S.shift = R, shift
     out, matpx, dpx = S.render(W, H, X0, Y0, ss=ss, overrides=ov)
     im = finish(S, out, matpx, dpx, self_lines={'hair': 1.6})
-    face(im, S, matpx, info, R)
+    face(im, S, matpx, info, R, shift)
     return im

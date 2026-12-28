@@ -10,10 +10,13 @@ const MOCK = path.join(__dirname, 'out', 'mock');
 const OUT = path.join(__dirname, 'out', 'shots');
 const ARROWS = { left: 'M22 -40 L-18 0 L22 40', jump: 'M-40 20 L0 -20 L40 20', right: 'M-22 -40 L18 0 L-22 40' };
 const SHOTS = [
-  { file: 'title-en', hud: { score: 0, lives: 5, stage: '1-1', coins: 0 } },
-  { file: 'a-beach', hud: { score: 4350, lives: 5, stage: '1-2', coins: 12 } },
-  { file: 'a-avenue', hud: { score: 28900, lives: 4, stage: '2-1', coins: 7 } },
-  { file: 'b-arena', hud: { score: 599, lives: 5, stage: ' 3', coins: 9 } },
+  { file: 'title-en', hud: { score: 0, lives: 3, stage: ' 1', coins: 0 } },
+  { file: 'a-beach', hud: { score: 4350, lives: 3, stage: ' 2', coins: 12 } },
+  { file: 'a-avenue', hud: { score: 28900, lives: 2, stage: ' 6', coins: 7 } },
+  { file: 'levels-board', hud: { score: 31250, lives: 3, stage: ' 6', coins: 0 } },
+  { file: 'level-card', hud: { score: 14800, lives: 3, stage: ' 4', coins: 20 } },
+  { file: 'a-trick', hud: { score: 17650, lives: 3, stage: ' 4', coins: 11 } },
+  { file: 'level-tally', hud: { score: 22400, lives: 3, stage: ' 4', coins: 14 } },
 ];
 
 (async () => {

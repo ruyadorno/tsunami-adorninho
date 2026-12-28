@@ -11,6 +11,7 @@ class Scene:
         self.mats = {}    # name -> dict(ramp=[colors], spec=float, gamma=float)
         self.matnames = []
         self.view = None  # 3x3 model-to-view rotation; None is the side view of the Escape game
+        self.shift = np.zeros(3)  # and where the model's origin lands in view space
     def mat(self, name, ramp, spec=0.0, gamma=1.0, outline=None):
         self.mats[name] = dict(ramp=[hx(c) for c in ramp], spec=spec, gamma=gamma,
                                outline=hx(outline) if outline else None)
@@ -41,7 +42,7 @@ class Scene:
 
     def dist(self, p, want_mat=False):
         if self.view is not None:
-            p = p @ self.view   # view space back to model space
+            p = (p - self.shift) @ self.view   # view space back to model space
         groups = {}
         order = []
         for prim in self.prims:
@@ -89,7 +90,7 @@ class Scene:
         p = np.stack([X, Y, Z0 - t], -1)
         _, mat = self.dist(p, want_mat=True)
         if overrides:
-            mat = overrides(p @ self.view if self.view is not None else p, mat, self.matnames)
+            mat = overrides((p - self.shift) @ self.view if self.view is not None else p, mat, self.matnames)
         e = 0.08
         n = np.stack([
             self.dist(p + [e, 0, 0]) - self.dist(p - [e, 0, 0]),

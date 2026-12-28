@@ -74,6 +74,49 @@ def jump(i):
     return dict(JUMP[i])
 
 
+FLIP_RISE = 8.0   # the flip's frames hold him this much higher, so that the ball he makes stays inside them
+
+
+def flip(i):
+    """The front flip, a second press of Jump in the air: off the ground stretched, round in a ball, open for the sand."""
+    if i == 0:
+        p = dict(JUMP[1]); p.update(flip=18, face='grit', rise=FLIP_RISE)
+        return p
+    if i == 7:
+        p = dict(JUMP[3]); p.update(flip=338, face='grin', rise=FLIP_RISE)
+        return p
+    knee = lambda sg: [(0, 13.5, 3.0 * sg), (6.4, 16.6, 4.6 * sg), (5.4, 10.6, 4.3 * sg), (8.6, 9.2, 4.5 * sg)]
+    return dict(pitch=28, head_pitch=44, root=(0, 13.5), near_foot=knee(1), far_foot=knee(-1), face='grit', flip=i * 48.0, rise=FLIP_RISE,
+                **_wide((4.4, 19.4, 8.2), (7.2, 15.4, 5.6)))
+
+
+def spin(i, side):
+    """The sidestep, a double press of a side button: one turn on the spot while he slides across. side is -1 (left) or 1."""
+    k = [0.0, 1.0, 1.6, 1.0, 0.0, 1.0, 1.6, 1.0][i]
+    return dict(heading=side * 45.0 * i, lean=side * (15.0 - 5.0 * abs(4 - i) / 4), pitch=4, root=(0, 13.0 + k * 0.4), stance=3.2,
+                near_foot=(0.6, 2.6, -8), far_foot=(-1.5, 6.4 + k, -42), face='grin',
+                **_wide((0.4, 22.4, 12.0), (1.2, 23.6 + k, 17.0)))
+
+
+def leap(i, side):
+    """The long leap to one side, Jump at the end of a sidestep: stretched out flat, then tucking for the landing."""
+    if i == 0:
+        return dict(heading=side * 78.0, pitch=58, head_pitch=22, root=(0, 14.5), stance=2.6, lean=side * 4.0, face='grit',
+                    near_foot=(-7.5, 4.8, -60), far_foot=(-9.5, 7.6, -72), near_arm=(128, 150), far_arm=(138, 160))
+    return dict(heading=side * 70.0, pitch=34, head_pitch=14, root=(0, 13.0), stance=3.0, lean=side * 8.0, face='grin',
+                near_foot=(5.5, 4.4, 20), far_foot=(1.5, 5.6, -10), near_arm=(96, 120), far_arm=(70, 110))
+
+
+def tap(i, side):
+    """Waking somebody as he runs past: the run, with the arm on their side thrown out to them."""
+    p = run(i * 4 + 1, 2 + side)
+    reach = [(0.2, 23.0, 5.9 * -side), (1.0, 22.4, 12.0 * -side), (2.6, 22.0, 17.4 * -side)]
+    p['far_arm' if side > 0 else 'near_arm'] = reach
+    p['look'] = p['look'] + side * 30.0
+    p['face'] = 'grin'
+    return p
+
+
 def hit(i):
     p = dict(anims.HIT[i])
     p.update(stance=4.0, lean=[-10, 6][i])
@@ -101,6 +144,12 @@ def idle(i):
     return p
 
 
+def asleep(i):
+    """Flat on a towel, feet to the viewer's right: somebody who has not noticed anything."""
+    return dict(heading=90, pitch=-84, head_pitch=-78, root=(0, 4.4 + 0.2 * i), stance=3.4, face='blink',
+                near_foot=(11.5, 2.6, 60), far_foot=(11.0, 2.6, 70), near_arm=(-150, -165), far_arm=(-40, -20))
+
+
 def facing(k):
     """One frame of the run in each of eight directions, for menus and for wherever he is steered freely."""
     p = dict(anims.run(2 if k % 2 else 0))
@@ -117,6 +166,13 @@ ANIMS = {
     'run-rr': (8, lambda i: run(i, 4)),
     'panic': (8, panic),
     'jump': (6, jump),
+    'flip': (8, flip),
+    'spin-l': (8, lambda i: spin(i, -1)),
+    'spin-r': (8, lambda i: spin(i, 1)),
+    'leap-l': (2, lambda i: leap(i, -1)),
+    'leap-r': (2, lambda i: leap(i, 1)),
+    'tap-l': (2, lambda i: tap(i, -1)),
+    'tap-r': (2, lambda i: tap(i, 1)),
     'hit': (2, hit),
     'surf': (2, surf),
     'celebrate': (6, celebrate),
@@ -142,7 +198,8 @@ PEOPLE = {
 }
 
 
-def person(who, i):
-    p = run(i, 2, face='panic' if who == 'turista' else 'smile')
+def person(who, i, move=None):
+    """One of the people running in the line, or doing what he did a beat ago (move: a pose function)."""
+    p = move(i) if move else run(i, 2, face='panic' if who == 'turista' else 'smile')
     p.update(PEOPLE[who])
     return p
