@@ -64,6 +64,34 @@ export class Layer {
     return this.add(this.scene.add.rectangle(0, 0, VIEW, VIEW, 0x0a0618, alpha).setOrigin(0, 0), this.depth - 0.5);
   }
 
+  /**
+   * A row of hints along the bottom: coloured chips that match the buttons on the frame, each
+   * followed by what the button does here.
+   */
+  legend(items: Array<{ intents: Intent[]; text: string }>, y = VIEW - 13): void {
+    this.add(this.scene.add.rectangle(0, y - 4, VIEW, 17, 0x0a0618, 0.78).setOrigin(0, 0), this.depth - 0.1);
+    const parts: Array<{ width: number; build: (x: number) => void }> = [];
+    for (const item of items) {
+      const label = this.scene.add.bitmapText(0, y, 'tiny', item.text).setTint(INK.white);
+      const chips = item.intents.length * 8;
+      parts.push({
+        width: chips + 2 + label.width,
+        build: (x) => {
+          item.intents.forEach((intent, i) => this.add(this.scene.add.rectangle(x + i * 8, y + 1, 6, 6, CHIP[intent]).setOrigin(0, 0).setStrokeStyle(1, 0xffffff, 0.5)));
+          label.x = x + chips + 2;
+          this.add(label);
+        },
+      });
+    }
+    const gap = 12;
+    const total = parts.reduce((sum, p) => sum + p.width, 0) + gap * (parts.length - 1);
+    let x = Math.round((VIEW - total) / 2);
+    for (const p of parts) {
+      p.build(x);
+      x += p.width + gap;
+    }
+  }
+
   /** A chip the colour of a button on the frame. */
   chip(x: number, y: number, intent: Intent): void {
     this.add(this.scene.add.rectangle(x, y, 7, 7, CHIP[intent]).setOrigin(0, 0).setStrokeStyle(1, 0xffffff, 0.5));

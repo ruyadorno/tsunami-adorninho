@@ -5,8 +5,10 @@ A remake of the 2007 Flash game, for the same three-button console as
 Phaser 4, TypeScript and Vite. Adorninho runs down the beach toward you with the wave behind him,
 wakes the people who have not noticed it, and leads them in a line to high ground.
 
-The first level is playable. The other eleven, and what goes around them (the board of levels,
-tips, the sticker album, sharing, the best runs), are still to be built.
+Twelve short levels, each a run from the water to a SALVO deck: four end at the seafront, four in
+the street market and four in the fishing village, the last at the lighthouse at night. Around
+them are a board of levels, the story, tips the game plays for you, an album of twenty stickers,
+the best runs with three letters, and postcards to share.
 
 <p align="center">
   <img src="docs/design/direction-a-beach.png" alt="Adorninho runs toward the viewer with a line of people behind him and the wave behind them" width="360">
@@ -27,15 +29,28 @@ Hold a side to carve, press Jump to hop (hold it to go higher), press the same s
 Jump again in the air for a front flip, and Jump during a spin for a long leap. Run close to
 somebody to wake them: everything pays once more for each person behind you.
 
-In the address, `?level` goes straight into the level, `?bot` lets the test bot play it, `?debug`
-hands the game to the console as `window.game`, and `?lang=pt` or `?lang=fr` picks a language.
+In the address, `?level=4` goes straight into a level, `?bot` lets the test bot play it, `?debug`
+hands the game to the console as `window.game` (and then `?title` shows the menu, `?tip=2` a page
+of tips and `?scene=Story&tale=ending` a scene), and `?lang=pt` or `?lang=fr` picks a language.
 
-- `src/game/` is the game with no picture in it: `run.ts` holds the rules of a run (his moves, the wave, the line, what things do, what it all pays), `level.ts` what a level is made of, `pose.ts` which picture shows what he is doing, `bot.ts` a player that follows a written way through a level.
-- `src/levels/` holds the levels as data, and in `ways.ts` a way through each that the tests play.
-- `src/scenes/` and `src/views/` draw it with Phaser: the title, the level with its start card and its count, the wave.
-- `src/ui/`, `src/input/`, `src/audio/` and `index.html` are the console: the frame, the displays, the three buttons, the pause menu and the synthesized sound, as in Escape.
+- `src/game/` is the game with no picture in it: `run.ts` holds the rules of a run (his moves, the wave and its surges, the line, what things do, what it all pays), `level.ts` what a level is made of, `pose.ts` which picture shows what he is doing, `bot.ts` a player that follows a written way through a level, and `stickers.ts`, `leaderboard.ts`, `initials.ts`, `share.ts` and `saved.ts` the album, the best runs, a shared game and the game to go on with.
+- `src/levels/` holds the levels as data, written with `kit.ts`: `seafront.ts`, `street.ts` and `village.ts` have four each, `tips.ts` the small ones the tips are played on, and `ways.ts` a way through each level that the tests play.
+- `src/scenes/` and `src/views/` draw it with Phaser: the title and its menu, the board, the level with its start card and its count, the story, the initials, the best runs and the album.
+- `src/ui/`, `src/input/`, `src/audio/` and `index.html` are the console: the frame, the displays, the three buttons, the pause menu, the share sheet and its postcards, and the synthesized sound, as in Escape. The tunes are this game's own (`src/audio/songs/tsunami.ts`): a frevo, a samba, a baião, a coco and a maracatu.
 - `src/tuning.ts` has every speed, height and timing window, and `src/strings/` every word in English, Portuguese and French.
 - `tools/art/build_game.py` paints what the game loads into `public/assets`.
+
+## Making or changing a level
+
+```sh
+node tools/levels/solve.mjs 7          # finds a way through level 7 that wakes everybody, and writes it into src/levels/ways.ts
+node tools/levels/trace.mjs level7     # prints that way step by step (or a tip's, by its name)
+node tools/levels/export.mjs           # the levels as JSON for the painter (tools/art/out/levels.json)
+FUGA=../fuga-de-adorninho python3 tools/art/build_game.py ground   # the ground of each level, painted from that
+python3 tools/art/maps.py              # each level whole, as a picture, into tools/art/out/maps
+```
+
+A level that the solver cannot finish says how far it got and what stopped it.
 
 ## The art study
 

@@ -458,6 +458,89 @@ def ground_of(level):
     return im.convert('RGB')
 
 
+STICKER = 38
+# Each sticker: the colour of its disc, and what stands on it (a picture's name, or a function that makes one).
+RIMS = {'journey': '#f0a020', 'skill': '#e2386a', 'collection': '#34a854', 'secret': '#7a4ad8'}
+
+
+def badge(kind, disc, pieces):
+    """A round sticker: a white edge, a rim the colour of its kind, a disc, and its picture cut to the disc."""
+    S = STICKER
+    im = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([0, 0, S - 1, S - 1], fill=(255, 255, 255, 255), outline=INK)
+    d.ellipse([2, 2, S - 3, S - 3], fill=C(RIMS[kind]))
+    d.ellipse([4, 4, S - 5, S - 5], fill=C(disc))
+    inside = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    for piece, x, y in pieces:
+        inside.alpha_composite(piece, (x, y)) if 0 <= x and 0 <= y and x + piece.width <= S and y + piece.height <= S else inside.paste(piece, (x, y), piece)
+    mask = Image.new('L', (S, S), 0)
+    ImageDraw.Draw(mask).ellipse([4, 4, S - 5, S - 5], fill=255)
+    cut = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    cut.paste(inside, (0, 0), mask)
+    im.alpha_composite(cut)
+    d.arc([5, 5, S - 6, S - 6], 200, 250, fill=(255, 255, 255, 200))
+    return im
+
+
+def stickers():
+    """The album's sheet: twenty stickers, five to a row, in the order of src/game/stickers.ts."""
+    sheets = {}
+    for which in ('adorninho', 'people'):
+        im = Image.open(os.path.join(PUBLIC, 'sprites', which + '.png')).convert('RGBA')
+        with open(os.path.join(PUBLIC, 'sprites', which + '.json')) as f:
+            for k, v in json.load(f)['frames'].items():
+                sheets[k] = im.crop((v['frame']['x'], v['frame']['y'], v['frame']['x'] + v['frame']['w'], v['frame']['y'] + v['frame']['h']))
+
+    def body(name, box=(18, 12, 54, 48)):
+        return sheets[name].crop(box)
+
+    def head(name):
+        return sheets[name].crop((22, 22, 50, 50))
+
+    def word(s, col='#ffffff'):
+        im = Image.new('RGBA', (STICKER, 12), (0, 0, 0, 0))
+        label(im, STICKER // 2, 2, s, col, 'arcade')
+        return im
+
+    t = {name: prop(name) for name in ('parasol-red', 'kiosk-coco', 'barraca-acai', 'coqueiro', 'colchao')}
+    obj = atlas('objects')
+    cars = atlas('vehicles-dawn')
+    hib, pao, life = pickup('hibiscus'), pickup('pao'), pickup('life')
+    roof = Image.new('RGBA', (30, 30), (0, 0, 0, 0))
+    g = np.zeros((30, 30, 3))
+    house(g, 0, 0, 30, 30, 2)
+    roof = Image.fromarray(g.astype(np.uint8), 'RGB').convert('RGBA')
+    far = lighthouse().crop((0, 0, 34, 40))
+    wave_bit = wave_frames().crop((90, 40, 128, 84))
+    made = [
+        ('journey', '#fdefbf', [(body('run-2'), 1, 3)]),
+        ('journey', '#7ad0f0', [(t['kiosk-coco'].crop((0, 0, 44, 46)), -2, 2)]),
+        ('journey', '#ebe6d8', [(t['barraca-acai'].crop((8, 0, 52, 46)), -3, 0)]),
+        ('journey', '#a89c92', [(roof, 4, 6)]),
+        ('journey', '#1c2468', [(far, 2, 2)]),
+        ('skill', '#fdefbf', [(head('banhista-cheer-1'), -2, 8), (head('menina-cheer-2'), 12, 8), (head('celebrate-2'), 5, 3)]),
+        ('skill', '#f9e4ab', [(body('run-4'), 1, 0), (wave_bit.crop((0, 30, 38, 44)), 0, 0)]),
+        ('skill', '#c8e6a8', [(body('celebrate-2'), 1, 2)]),
+        ('skill', '#7ad0f0', [(body('flip-3', (14, 4, 58, 48)).resize((36, 36), Image.NEAREST), 1, 1)]),
+        ('skill', '#ffd83c', [(body('spin-r-2'), 1, 1)]),
+        ('skill', '#2a2058', [(word('x5', '#ffd23a'), 0, 13)]),
+        ('skill', '#56546a', [(cars['fusca:blue'].crop((16, 0, 60, 38)), -3, 12), (body('flip-4').resize((24, 24), Image.NEAREST), 7, 0)]),
+        ('skill', '#2cb8d8', [(surfboard(True), 2, 24), (body('run-rr-1'), 1, -4)]),
+        ('collection', '#fdefbf', [(hib, 3, 15), (hib, 19, 15), (hib, 11, 4)]),
+        ('collection', '#6cbc58', [(hib, 2, 2), (hib, 20, 2), (hib, 11, 11), (hib, 2, 20), (hib, 20, 20)]),
+        ('collection', '#f4d898', [(pao.resize((pao.width * 2, pao.height * 2), Image.NEAREST), 19 - pao.width, 19 - pao.height)]),
+        ('secret', '#fdefbf', [(obj['caramelo-0'], 5, 11)]),
+        ('secret', '#f0c810', [(body('salvavidas-idle'), 1, 2)]),
+        ('secret', '#34b860', [(atlas('objects')['flag-pair'].crop((0, 0, 25, 30)), 8, 4), (life, 19 - life.width // 2, 22)]),
+        ('secret', '#2cb8d8', [(wave_bit, 0, -6), (t['colchao'], 2, 20)]),
+    ]
+    sheet = Image.new('RGBA', (STICKER * 5, STICKER * 4), (0, 0, 0, 0))
+    for i, (kind, disc, pieces) in enumerate(made):
+        sheet.alpha_composite(badge(kind, disc, pieces), ((i % 5) * STICKER, (i // 5) * STICKER))
+    return sheet
+
+
 def save(im, *path):
     full = os.path.join(PUBLIC, *path)
     os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -472,7 +555,7 @@ def save_atlas(sheet, data, name):
 
 
 if __name__ == '__main__':
-    want = sys.argv[1:] or ['him', 'people', 'things', 'wave', 'ground', 'title']
+    want = sys.argv[1:] or ['him', 'people', 'things', 'wave', 'ground', 'stickers', 'title']
     if 'him' in want:
         names = [('%s-%d' % (a, i), os.path.join(FRAMES, '%s-%d.png' % (a, i))) for a in HIS for i in range(td_anims.ANIMS[a][0])]
         save_atlas(*grid(names), 'adorninho')
@@ -491,6 +574,8 @@ if __name__ == '__main__':
                 save(ground_of(level), 'scenery', 'level-%d.png' % level['n'])
         save(rain(), 'scenery', 'rain.png')
         save(beam(), 'scenery', 'beam.png')
+    if 'stickers' in want:
+        save(stickers(), 'sprites', 'stickers.png')
     if 'title' in want:
         for lang in ('en', 'pt', 'fr'):
             save(logo(lang), 'scenery', 'title-logo.png' if lang == 'en' else 'title-logo-%s.png' % lang)

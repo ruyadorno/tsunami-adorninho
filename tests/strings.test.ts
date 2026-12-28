@@ -37,7 +37,7 @@ describe('the words of the interface', () => {
       }
       // A call is lettered in the big font over a view 240 pixels wide, with what it chained after it.
       for (const [key, text] of texts(w.calls)) expect(text.length, `${lang} calls.${key}`).toBeLessThanOrEqual(12);
-      for (const text of [w.game.caught, w.game.gameOver, w.tally.again, w.title.play, w.card.go]) expect(text.length, `${lang} ${text}`).toBeLessThanOrEqual(26);
+      for (const text of [w.game.caught, w.game.gameOver, w.game.surge, w.tally.next, w.tally.end, w.title.press, w.card.go]) expect(text.length, `${lang} ${text}`).toBeLessThanOrEqual(26);
       for (const text of [w.tally.people, w.tally.wave, w.tally.lives, w.tally.tricks]) expect(text.length, `${lang} ${text}`).toBeLessThanOrEqual(12);
     }
   });

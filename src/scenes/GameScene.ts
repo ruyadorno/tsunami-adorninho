@@ -1,27 +1,31 @@
 import Phaser from 'phaser';
 import { music } from '../audio/music';
 import { sfx } from '../audio/sfx';
-import { buildAxe } from '../audio/songs/beach';
+import { THEME, songOf } from '../audio/songs';
 import { VIEW } from '../config';
-import { botButtons } from '../game/bot';
+import { type Way, botButtons } from '../game/bot';
+import { isoDay } from '../game/leaderboard';
 import { type Lesson, type Level, type Thing, type Who, flowersFor, housesOf, peopleIn } from '../game/level';
 import { frameOfFollower, frameOfHim } from '../game/pose';
 import { type Buttons, type Happening, IDLE, type Run, begin, follower, gapOf, step, tally } from '../game/run';
+import { forLevel } from '../game/stickers';
 import { fill, points } from '../game/words';
 import { intents } from '../input/intents';
 import { LEVELS, levelByNumber } from '../levels';
+import { TIPS } from '../levels/tips';
 import { WAYS } from '../levels/ways';
 import { storage } from '../storage';
 import { STR } from '../strings';
-import { LIVES, PAYS, RUN, STEP, SURGE } from '../tuning';
+import { LIVES, PAYS, RUN, STEP, SURGE, WHISTLE } from '../tuning';
 import { hud } from '../ui/hud';
 import { type ViewCamera, fitCamera } from '../view';
 import { DEPTH, FEET } from '../views/actor';
 import type { Intent } from '../input/intents';
-import { INK, Layer } from '../views/ui';
+import { CHIP, INK, Layer } from '../views/ui';
+import { StickerToast } from '../views/stickerToast';
 import { Water } from '../views/water';
-
-const SONG = buildAxe();
+import type { InitialsData } from './InitialsScene';
+import type { StoryData } from './StoryScene';
 
 /** What a level is started with. */
 export interface GameData {
@@ -30,10 +34,16 @@ export interface GameData {
   score?: number;
   /** True when the level starts again after the wave got him: the card has been read. */
   again?: boolean;
+  /** The level this game began at, the people it has brought to a deck so far, and whether it has lost no life yet. */
+  from?: number;
+  people?: number;
+  flawless?: boolean;
+  /** A page of TIPS, by its place in the list: the bot shows the move over and over, and nothing is kept. */
+  tip?: number;
 }
 
 /** `card` before the run, `run` during it, and one of the others once it has ended. */
-type Stage = 'card' | 'run' | 'caught' | 'over' | 'safe' | 'tally';
+type Stage = 'card' | 'run' | 'caught' | 'over' | 'safe' | 'tally' | 'tip';
 
 type Picture = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
 
@@ -128,6 +138,16 @@ export class GameScene extends Phaser.Scene {
   private wasClose = false;
   /** The score he came into the level with: what he has again when the wave gets him. */
   private cameWith = 0;
+  private from = 1;
+  private peopleBefore = 0;
+  private flawless = true;
+  /** The page of TIPS being shown, when one is. */
+  private tip?: number;
+  private way: Way = { line: [] };
+  private steps = 0;
+  private chips: Phaser.GameObjects.Rectangle[] = [];
+  private toast!: StickerToast;
+  private song = THEME;
   /** The light of the hour, laid on everything that is not the ground. */
   private light = 0xffffff;
   private rain?: Phaser.GameObjects.TileSprite;
@@ -154,12 +174,26 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(data: GameData): void {
-    this.level = levelByNumber(data.level ?? 1);
+    const tip = data.tip === undefined ? undefined : TIPS[((data.tip % TIPS.length) + TIPS.length) % TIPS.length];
+    this.tip = tip ? TIPS.indexOf(tip) : undefined;
+    this.level = tip ? tip.level : levelByNumber(data.level ?? 1);
     this.lives = data.lives ?? LIVES;
     this.cameWith = data.score ?? 0;
+    this.from = data.from ?? this.level.n;
+    this.peopleBefore = data.people ?? 0;
+    this.flawless = data.flawless ?? this.from === 1;
     this.run = begin(this.level, this.cameWith);
-    this.bot = new URLSearchParams(location.search).has('bot');
-    this.stage = data.again || this.bot ? 'run' : 'card';
+    this.bot = tip !== undefined || new URLSearchParams(location.search).has('bot');
+    this.way = tip ? tip.way : (WAYS[this.level.n] ?? { line: [] });
+    this.steps = 0;
+    this.chips = [];
+    this.song = tip ? THEME : songOf(this.level);
+    this.stage = tip ? 'tip' : data.again || this.bot ? 'run' : 'card';
+    if (!tip) {
+      // The game is kept as it stands at the start of each level, for RESUME on the title.
+      storage.saveGame({ level: this.level.n, lives: this.lives, score: this.cameWith, from: this.from, people: this.peopleBefore, flawless: this.flawless });
+      storage.saveReached(this.level.n);
+    }
     this.since = 0;
     this.acc = 0;
     this.held = IDLE;
@@ -177,7 +211,7 @@ export class GameScene extends Phaser.Scene {
     this.atStake = this.run.score;
 
     this.view = fitCamera(this).setBackgroundColor('#0b2a5c');
-    this.add.image(0, 0, `level-${this.level.n}`).setOrigin(0, 0).setDepth(DEPTH.ground);
+    this.add.image(0, 0, this.ground).setOrigin(0, 0).setDepth(DEPTH.ground);
     this.water = new Water(this, this.level.hour === 'night' ? 0x9cb0f4 : 0xffffff);
     this.level.things.forEach((thing, i) => (this.shown[i] = this.show(thing)));
     for (const s of this.shown) s?.main.setTint(this.light);
@@ -187,11 +221,24 @@ export class GameScene extends Phaser.Scene {
     this.hero = this.add.sprite(this.run.x, this.run.y, 'adorninho', 'idle-0').setOrigin(0.5, FEET).setTint(this.light);
     this.weather();
     this.ui = new Layer(this, DEPTH.ui);
+    this.toast = new StickerToast(this, DEPTH.ui + 20);
     if (this.stage === 'card') this.card = this.startCard();
+    if (tip) this.tipPage(tip.id);
 
     intents.flush();
-    music.play(SONG);
+    music.play(this.song);
     this.draw(0);
+  }
+
+  /** The picture of the ground: a level's own, and for a page of TIPS the sand of level 1. */
+  private get ground(): string {
+    return this.tip === undefined ? `level-${this.level.n}` : 'level-1';
+  }
+
+  /** What RESTART LEVEL in the pause menu starts: this level again, with what he came into it with. */
+  get restart(): GameData | undefined {
+    if (this.tip !== undefined) return undefined;
+    return { level: this.level.n, lives: this.lives, score: this.cameWith, from: this.from, people: this.peopleBefore, flawless: this.flawless, again: true };
   }
 
   // ------------------------------------------------------------------ the loop
@@ -200,9 +247,12 @@ export class GameScene extends Phaser.Scene {
     this.since += dt;
     const pressed = { left: intents.takePress('left'), jump: intents.takePress('jump'), right: intents.takePress('right') };
     const any = pressed.left || pressed.jump || pressed.right || intents.takeTap();
-    music.play(SONG);
+    music.play(this.song);
+    this.toast.update(dt, this.cameras.main.scrollY);
 
-    if (this.stage === 'card') {
+    if (this.stage === 'tip') {
+      this.showTip(dt, pressed, any);
+    } else if (this.stage === 'card') {
       if (any && this.since > 0.25) {
         sfx('confirm');
         this.card?.destroy();
@@ -219,7 +269,7 @@ export class GameScene extends Phaser.Scene {
         const fresh = first ? pressed : IDLE.pressed;
         first = false;
         const buttons: Buttons = this.bot
-          ? botButtons(this.run, WAYS[this.level.n] ?? { line: [] }, this.held)
+          ? botButtons(this.run, this.way, this.held, this.steps++)
           : { left: intents.isDown('left'), right: intents.isDown('right'), jump: intents.isDown('jump'), pressed: fresh };
         this.held = buttons;
         step(this.run, buttons);
@@ -230,11 +280,11 @@ export class GameScene extends Phaser.Scene {
     } else if (this.stage === 'caught') {
       this.waveY += this.level.wave * dt;
       if (this.since > AFTER_CAUGHT) {
-        if (this.lives > 0) this.scene.restart({ level: this.level.n, lives: this.lives, score: this.cameWith, again: true } satisfies GameData);
+        if (this.lives > 0) this.scene.restart(this.restart);
         else this.gameOver();
       }
     } else if (this.stage === 'over') {
-      if (any && this.since > 0.6) this.scene.start('Title');
+      if (any && this.since > 0.6) this.afterGame(this.level.n - 1, this.peopleBefore);
     } else if (this.stage === 'safe') {
       this.ebb(dt);
       if (this.since > BEFORE_COUNT) this.startCount();
@@ -317,7 +367,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'life':
         sfx('sticker');
-        this.lives += 1;
+        if (this.tip === undefined) this.lives += 1;
         this.call(run.x, run.y - 40, STR.calls.life, INK.pink, 'arcade');
         break;
       case 'surge-warn':
@@ -367,8 +417,10 @@ export class GameScene extends Phaser.Scene {
         break;
       }
       case 'caught':
+        if (this.tip !== undefined) break;
         sfx('splash');
         this.lives -= 1;
+        this.flawless = false;
         this.warning?.destroy();
         this.warning = undefined;
         this.heroShadow.setVisible(false);
@@ -378,6 +430,7 @@ export class GameScene extends Phaser.Scene {
         this.to('caught');
         break;
       case 'safe':
+        if (this.tip !== undefined) break;
         sfx('clear');
         this.warning?.destroy();
         this.warning = undefined;
@@ -446,7 +499,7 @@ export class GameScene extends Phaser.Scene {
   private houses(): void {
     for (const h of housesOf(this.level)) {
       const foot = h.y + h.h;
-      this.add.image(0, 0, `level-${this.level.n}`).setOrigin(0, 0).setCrop(h.x, h.y, h.w, h.h).setDepth(DEPTH.over + foot);
+      this.add.image(0, 0, this.ground).setOrigin(0, 0).setCrop(h.x, h.y, h.w, h.h).setDepth(DEPTH.over + foot);
       const foam = this.add.image(h.x, foot, 'things', 'foam').setOrigin(0, 1).setCrop(0, 0, h.w, 3).setVisible(false);
       this.walls.push({ foot, foam });
     }
@@ -473,11 +526,67 @@ export class GameScene extends Phaser.Scene {
     this.warning = w;
   }
 
-  /** After the count: the next level with what he has, or the end of the game after the last. */
+  /** After the count: the next level with what he has, or the story's ending after the last. */
   private onward(): void {
     const next = this.level.n + 1;
-    if (next <= LEVELS.length) this.scene.start('Game', { level: next, lives: this.lives, score: this.run.score } satisfies GameData);
+    const people = this.peopleBefore + this.run.line.length;
+    if (next <= LEVELS.length) {
+      this.scene.start('Game', { level: next, lives: this.lives, score: this.run.score, from: this.from, people, flawless: this.flawless } satisfies GameData);
+      return;
+    }
+    storage.saveGame(undefined);
+    const then: InitialsData = { score: this.run.score, cleared: LEVELS.length, people };
+    this.scene.start('Story', { tale: 'ending', people, next: 'Initials', nextData: then } satisfies StoryData);
+  }
+
+  /** The game is over, one way or the other: its score goes to the board if it has one. */
+  private afterGame(cleared: number, people: number): void {
+    storage.saveGame(undefined);
+    if (this.cameWith > 0) this.scene.start('Initials', { score: this.cameWith, cleared, people } satisfies InitialsData);
     else this.scene.start('Title');
+  }
+
+  // ------------------------------------------------------------------ a page of TIPS
+  /** The words of a page, and the three buttons that light as the bot presses them. */
+  private tipPage(id: (typeof TIPS)[number]['id']): void {
+    const words = STR.tips.pages[id];
+    this.ui.add(this.add.rectangle(0, 0, VIEW, 50, 0x0a0618, 0.84).setOrigin(0, 0));
+    this.ui.text(VIEW / 2, 6, `${STR.tips.title} ${(this.tip ?? 0) + 1}/${TIPS.length}: ${words.name}`, INK.yellow);
+    this.ui.text(VIEW / 2, 20, words.how, INK.white, 'tiny').setMaxWidth(VIEW - 20).setCenterAlign();
+    const row: readonly Intent[] = ['left', 'jump', 'right'];
+    this.ui.add(this.add.rectangle(VIEW / 2 - 37, 196, 74, 20, 0x0a0618, 0.84).setOrigin(0, 0));
+    this.chips = row.map((intent, k) => this.ui.add(this.add.rectangle(VIEW / 2 - 32 + k * 23, 200, 18, 12, CHIP[intent]).setOrigin(0, 0).setStrokeStyle(1, 0xffffff, 0.6)));
+    this.ui.legend([
+      { intents: ['left', 'right'], text: STR.tips.next },
+      { intents: ['jump'], text: STR.tips.back },
+    ]);
+  }
+
+  /** One frame of a page of TIPS: the bot plays, and the buttons turn the pages. */
+  private showTip(dt: number, pressed: { left: boolean; jump: boolean; right: boolean }, tapped: boolean): void {
+    const tip = TIPS[this.tip ?? 0]!;
+    if (pressed.jump || (tapped && !pressed.left && !pressed.right)) {
+      sfx('confirm');
+      this.scene.start('Title');
+      return;
+    }
+    if (pressed.left || pressed.right) {
+      sfx('blip');
+      this.scene.restart({ tip: (this.tip ?? 0) + (pressed.right ? 1 : -1) } satisfies GameData);
+      return;
+    }
+    this.acc += dt;
+    while (this.acc >= STEP) {
+      this.acc -= STEP;
+      this.held = botButtons(this.run, this.way, this.held, this.steps++);
+      step(this.run, this.held);
+      this.waveY = this.run.waveY;
+      for (const h of this.run.happened) this.hear(h);
+    }
+    const down = [this.held.left, this.held.jump, this.held.right];
+    this.chips.forEach((chip, k) => chip.setAlpha(down[k] ? 1 : 0.28));
+    // Shown to its end, the page starts over.
+    if (this.run.t > tip.long || this.run.mode === 'caught' || this.run.mode === 'safe') this.scene.restart({ tip: this.tip } satisfies GameData);
   }
 
   private hide(i: number): void {
@@ -597,7 +706,9 @@ export class GameScene extends Phaser.Scene {
     run.score += pays.total;
     this.atStake = 0;
     storage.saveFlowers(level.n, flowers);
-    storage.saveBest(level.n, run.score);
+    storage.saveBest(level.n, run.score - this.cameWith);
+    storage.saveReached(level.n + 1);
+    this.toast.push(storage.pasteStickers(this.stickers(flowers), isoDay()));
 
     const count = new Layer(this, DEPTH.ui + 10);
     this.count = count;
@@ -641,9 +752,45 @@ export class GameScene extends Phaser.Scene {
       });
     }
     count.add(this.add.rectangle(0, 200, VIEW, 34, 0x0a0618, 0.72).setOrigin(0, 0));
-    this.blink = count.text(VIEW / 2, 206, STR.tally.again, INK.yellow).setVisible(false);
-    count.text(VIEW / 2, 221, STR.tally.soon, INK.dim, 'tiny');
+    this.blink = count.text(VIEW / 2, 212, level.n < LEVELS.length ? STR.tally.next : STR.tally.end, INK.yellow).setVisible(false);
     this.to('tally');
+  }
+
+  /** The stickers this level has earned, from how it went. */
+  private stickers(flowers: number): ReturnType<typeof forLevel> {
+    const level = this.level;
+    const run = this.run;
+    const things = level.things;
+    const inLine = (who: Who): boolean => run.line.some((i) => {
+      const t = things[i];
+      return t?.kind === 'person' && t.who === who;
+    });
+    // With the lifeguard in the line, whoever stood within his whistle and is in the line too was woken by it.
+    const guard = things.find((t) => t.kind === 'person' && t.who === 'salvavidas');
+    const whistled = guard && inLine('salvavidas') ? run.line.filter((i) => things[i] !== guard && Math.abs(things[i]!.y - guard.y) <= WHISTLE.reach).length : 0;
+    const flowersEver = LEVELS.reduce((sum, l) => sum + storage.flowers(l.n), 0);
+    const s = run.stats;
+    return forLevel({
+      level: level.n,
+      levels: LEVELS.length,
+      people: run.line.length,
+      peopleTotal: peopleIn(level),
+      flowers,
+      flowersEver,
+      pao: s.pao,
+      paoTotal: things.filter((t) => t.kind === 'pao').length,
+      stumbles: s.stumbles,
+      lost: s.lost,
+      closest: s.closest,
+      chain: s.chain,
+      spinThrough: s.spinThrough,
+      flipLine: s.flipLine,
+      overTraffic: s.overTraffic,
+      surfs: s.surfs,
+      caramelo: inLine(DOG),
+      whistled,
+      flawless: this.flawless && this.from === 1,
+    });
   }
 
   private gameOver(): void {
@@ -784,6 +931,6 @@ export class GameScene extends Phaser.Scene {
     this.ui.follow(0, camTop);
     this.card?.follow(0, camTop);
     this.count?.follow(0, camTop);
-    if (this.stage !== 'tally') hud.set({ score: run.score, lives: this.lives, stage: String(level.n).padStart(2, ' '), wave: caught ? 0 : gapOf(run) });
+    if (this.stage !== 'tally' && this.tip === undefined) hud.set({ score: run.score, lives: this.lives, stage: String(level.n).padStart(2, ' '), wave: caught ? 0 : gapOf(run) });
   }
 }

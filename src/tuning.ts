@@ -168,3 +168,6 @@ export const PAYS = {
 } as const;
 
 export const LIVES = 3;
+
+/** A sticker just earned stays on the screen this long, in seconds. */
+export const STICKER = { toast: 2.4 } as const;

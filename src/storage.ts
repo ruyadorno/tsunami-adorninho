@@ -1,3 +1,11 @@
+import { type ScoreEntry, cleanBoard } from './game/leaderboard';
+import { type SavedGame, cleanSaved } from './game/saved';
+import type { Dare } from './game/share';
+import { type Album, type StickerId, cleanAlbum, paste } from './game/stickers';
+
+/** How many levels there are: a game kept from before is checked against it. */
+const LEVELS = 12;
+
 /**
  * What the game remembers between visits, in the browser's localStorage.
  * Every read and write is guarded: private browsing or a full disk must never stop a game.
@@ -31,6 +39,52 @@ export const storage = {
   saveLang: (lang: string): boolean => {
     write('lang', lang);
     return read('lang') === lang;
+  },
+
+  board: (): ScoreEntry[] => cleanBoard(read('board')),
+  saveBoard: (board: ScoreEntry[]): void => write('board', board),
+
+  lastName: (): string => {
+    const v = read('name');
+    return typeof v === 'string' && /^[A-Z]{3}$/.test(v) ? v : 'AAA';
+  },
+  saveLastName: (name: string): void => write('name', name),
+
+  seenStory: (): boolean => read('story') === true,
+  saveSeenStory: (): void => write('story', true),
+
+  /** The friend whose dare came with a shared link, until it is beaten. */
+  dare: (): Dare | undefined => {
+    const v = read('dare');
+    if (typeof v !== 'object' || v === null) return undefined;
+    const d = v as Record<string, unknown>;
+    return typeof d.name === 'string' && /^[A-Z]{3}$/.test(d.name) && typeof d.score === 'number' && d.score > 0 ? { name: d.name, score: d.score } : undefined;
+  },
+  saveDare: (dare: Dare | undefined): void => write('dare', dare ?? null),
+
+  /** The game that is not over yet, if there is one, for the title to offer (src/game/saved.ts). */
+  game: (): SavedGame | undefined => cleanSaved(read('game'), LEVELS),
+  /** Keeps a game to go on with, or forgets the one kept. */
+  saveGame: (game: SavedGame | undefined): void => write('game', game ?? null),
+
+  /** The furthest level that has been got to: it and every one before it are open on the board. */
+  reached: (): number => {
+    const v = read('reached');
+    return typeof v === 'number' && Number.isInteger(v) ? Math.max(1, Math.min(LEVELS, v)) : 1;
+  },
+  saveReached: (level: number): void => {
+    const now = Math.max(1, Math.min(LEVELS, level));
+    const v = read('reached');
+    if (typeof v !== 'number' || now > v) write('reached', now);
+  },
+
+  album: (): Album => cleanAlbum(read('album')),
+  /** Pastes stickers into the album. Returns the ones that are new, which is what there is to celebrate. */
+  pasteStickers: (ids: readonly StickerId[], day: string): StickerId[] => {
+    if (ids.length === 0) return [];
+    const { album, fresh } = paste(cleanAlbum(read('album')), ids, day);
+    if (fresh.length > 0) write('album', album);
+    return fresh;
   },
 
   sound: (): boolean => read('sound') !== false,

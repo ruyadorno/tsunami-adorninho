@@ -3,19 +3,29 @@ import { audio } from './audio/engine';
 import { GAME_TITLE, HOME_URL } from './config';
 import { bindInputs } from './input/bind';
 import { intents } from './input/intents';
+import { parseDare } from './game/share';
+import { AlbumScene } from './scenes/AlbumScene';
+import { BoardScene } from './scenes/BoardScene';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
+import { InitialsScene } from './scenes/InitialsScene';
+import { ScoresScene } from './scenes/ScoresScene';
+import { StoryScene } from './scenes/StoryScene';
 import { TitleScene } from './scenes/TitleScene';
 import { DEBUG, app } from './app';
 import { storage } from './storage';
-import { LIVES } from './tuning';
 import { setupFrame } from './ui/frame';
 import { setupOverlay } from './ui/overlay';
+import { setupShareSheet } from './ui/share';
 import { viewSizeInDevicePixels, watchViewSize } from './view';
 
 const frame = setupFrame();
 bindInputs(intents, frame);
 setupOverlay(frame.view);
+setupShareSheet(frame.view, intents);
+// A friend's score in the address is a dare: it is kept until a game beats it.
+const dare = parseDare(location.search);
+if (dare) storage.saveDare(dare);
 app.soundOn = storage.sound();
 app.musicOn = storage.music();
 
@@ -36,7 +46,7 @@ const game = new Phaser.Game({
     height: size,
     zoom: 1 / (window.devicePixelRatio || 1),
   },
-  scene: [BootScene, TitleScene, GameScene],
+  scene: [BootScene, TitleScene, BoardScene, GameScene, StoryScene, InitialsScene, ScoresScene, AlbumScene],
 });
 
 watchViewSize(game, frame.view);
@@ -48,8 +58,9 @@ frame.options.addEventListener('click', () => app.setPaused(!app.paused));
 frame.sound.addEventListener('click', () => app.setSound(!app.soundOn));
 
 const playing = (): GameScene | undefined => (game.scene.isActive('Game') ? (game.scene.getScene('Game') as GameScene) : undefined);
-app.atStake = () => playing()?.atStake ?? 0;
-app.inPhase = () => playing() !== undefined;
+const signing = (): InitialsScene | undefined => (game.scene.isActive('Initials') ? (game.scene.getScene('Initials') as InitialsScene) : undefined);
+app.atStake = () => playing()?.atStake ?? signing()?.atStake ?? 0;
+app.inPhase = () => playing()?.restart !== undefined;
 
 let wasPaused = false;
 const sync = (): void => {
@@ -109,12 +120,12 @@ window.addEventListener('blur', lookAway);
 
 // The pause menu can restart the level or go back to the title, whatever scene is up.
 app.onCommand((c) => {
-  const level = playing()?.levelNumber;
+  const again = playing()?.restart;
   // Stopped through the manager, at once: a scene's own `stop` waits for the next frame, and would
   // stop the level that RESTART has only just started.
   for (const s of game.scene.getScenes(true)) game.scene.stop(s.scene.key);
   intents.flush();
-  if (c === 'restart' && level !== undefined) game.scene.start('Game', { level, lives: LIVES, score: 0 });
+  if (c === 'restart' && again) game.scene.start('Game', again);
   else game.scene.start('Title');
 });
 window.addEventListener('keydown', (e) => {
