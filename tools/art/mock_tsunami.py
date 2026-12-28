@@ -164,7 +164,7 @@ SEA = dict(deep='#063f8c', dark='#0a5cb0', mid='#1a8cc8', face='#2cb8d8', light=
            foam='#ffffff', fshade='#b4e4f0', fdark='#7fcfe6', wash='#a8ecdc', wet='#d8b676', wet2='#e4c486')
 
 
-def wave(a, top=0, height=76, t=0.0, seed=1):
+def wave(a, top=0, height=76, t=0.0, seed=1, ground='sand'):
     """
     The tsunami as the camera sees it: a wall of water coming down the screen. From the top:
     a strip of the sea behind it, the mane of foam on its crest, the shadow under the lip, the
@@ -222,7 +222,10 @@ def wave(a, top=0, height=76, t=0.0, seed=1):
             else:                                                  # sand the last wave wet
                 g = (y - edge) / 8.0
                 if BAYER[y % 4, x % 4] > g * 0.9:
-                    a[y, x] = c['wet'] if g < 0.35 else c['wet2']
+                    if ground == 'sand':
+                        a[y, x] = c['wet'] if g < 0.35 else c['wet2']
+                    else:                                          # paving and tarmac only darken where they are wet
+                        a[y, x] = a[y, x] * (0.72 if g < 0.35 else 0.84)
     for _ in range(w // 9):                                         # foam drawn up the face in thin lines
         x0 = r.randint(w)
         crest, white_top = line[x0]

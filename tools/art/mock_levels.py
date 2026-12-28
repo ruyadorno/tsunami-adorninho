@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 import td_anims
 import topdown
 from mock_tsunami import (BAYER, C, OUT, V, Screen, atlas, bubble, coins, crate, footprints, frame, icon_board, icon_chinelo,
-                          icon_picole, label, noise, paste_clipped, pickup, prop, rgb, sand, save, shade, shells, text, tilt, wave)
+                          icon_picole, label, noise, paste_clipped, pickup, prop, rgb, sand, save, shade, shells, text, tilt, wave, SEA)
 from paint import text_width
 
 INK = (26, 16, 36, 255)
@@ -203,6 +203,117 @@ def tinted(im, mode):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
 
 
+
+# ---------------------------------------------------------------- what the water leaves standing
+def flooded(g, y1, t=0.0, seed=5):
+    """The ground the wave has already passed, above its crest: water over the street, and nothing else changed."""
+    c = {k: rgb(v) for k, v in SEA.items()}
+    lace = noise(g.shape[1], g.shape[0], 5, seed + 3)
+    for y in range(0, min(y1, g.shape[0])):
+        for x in range(g.shape[1]):
+            g[y, x] = c['deep'] if (y + int(2 * math.sin(x / 9.0 + t))) % 5 else c['dark']
+            if lace[y, x] > 0.80:
+                g[y, x] = c['mid']
+            if (x * 7 + y * 13) % 97 == 0:
+                g[y, x] = c['lip']
+
+
+def wade(im, depth, seed=0):
+    """A tall thing the water has reached: what is under the waterline is out of sight, and foam rings what is left."""
+    w, h = im.size
+    out = Image.new('RGBA', (w + 4, h), (0, 0, 0, 0))
+    out.alpha_composite(im.crop((0, 0, w, h - depth)), (2, 0))
+    a = np.array(out)
+    row = h - depth - 1
+    solid = np.where(a[max(row - 2, 0):row + 1, :, 3].max(axis=0) > 0)[0]
+    for x in solid:
+        for dx in (-2, -1, 0, 1, 2):
+            xx = x + dx
+            if 0 <= xx < w + 4:
+                a[row + 1, xx] = (255, 255, 255, 255)
+                if row + 2 < h and (xx + seed) % 4:
+                    a[row + 2, xx] = (180, 228, 240, 255) if (xx + seed) % 3 else (255, 255, 255, 255)
+        if (x + seed) % 5 == 0:
+            a[row, x] = (255, 255, 255, 255)
+    return Image.fromarray(a, 'RGBA')
+
+
+def house_in_water(g, x0, y0, w, h, k=0, depth=9):
+    """A house the wave has reached: the roof and the wall stand as they were, the water is at the door."""
+    house(g, x0, y0, w, h, k)
+    c = {n: rgb(v) for n, v in SEA.items()}
+    x1, y1 = x0 + w, y0 + h
+    X0, X1 = max(0, x0), min(g.shape[1], x1)
+    for y in range(max(0, y1 - depth), min(g.shape[0], y1 + 1)):
+        for x in range(X0, X1):
+            g[y, x] = c['deep'] if (y + int(2 * math.sin(x / 9.0))) % 5 else c['dark']
+    yy = y1 - depth
+    if 0 <= yy < g.shape[0]:
+        for x in range(X0, X1):
+            g[yy, x] = c['foam'] if (x + k) % 5 else c['fshade']
+            if yy + 1 < g.shape[0] and (x + k) % 3 == 0:
+                g[yy + 1, x] = c['fshade']
+    for y in range(max(0, y0 + 2), min(g.shape[0], y1 - depth)):       # foam where the water runs along its sides
+        for x, step in ((x0 - 1, -1), (x1, 1)):
+            if 0 <= x < g.shape[1] and (y + k * 3) % 7 < 5:
+                g[y, x] = c['foam']
+                if 0 <= x + step < g.shape[1] and (y + k) % 7 < 2:
+                    g[y, x + step] = c['fshade']
+
+
+def followers(S, pts):
+    for who, i, x, y in pts:
+        S.who(who, i, x, y)
+
+
+def flood_village():
+    """The wave in the village: the streets are under water, the houses stand in it with their roofs dry."""
+    O = 60                                   # room above and below the view, so that houses can run off it
+    g = np.zeros((V + 160, V, 3))
+    cobble(g, 0, V + 160)
+    top = 46
+    flooded(g, O + top + 2, 0.7)
+    wave(g, O + top, 76, 0.7, seed=6, ground='stone')
+    rows = [(-52, 0), (32, 1), (116, 2), (200, 3)]
+    for y, k in rows:
+        (house_in_water if y + 80 < top + 74 else house)(g, -6, O + y, 74, 80, k)
+        (house_in_water if y + 94 < top + 74 else house)(g, 172, O + y + 14, 74, 80, k + 3)
+    g = g[O:O + V].copy()
+    S = Screen(g)
+    S.top(prop('colchao'), 100, 16)
+    S.top(tilt(prop('bodyboard'), 14), 132, 78)
+    S.stand(wade(atlas('objects')['plant'], 5), 150, 32)
+    followers(S, [('turista', 1, 104, 142), ('menina', 5, 132, 164)])
+    S.who('panic', 2, 116, 198)
+    coins(S, [(120, 226), (122, 240)])
+    im = S.image()
+    return im
+
+
+def flood_seafront():
+    """The wave over the promenade: the kiosks, the palm and the lifeguard post stand in the water as it goes by."""
+    g = sand(23, V, V + 40)
+    promenade(g, 0, 132)
+    cycle_lane(g, 132, 150)
+    road(g, 150, V + 30, crossing=120)
+    top = 54
+    flooded(g, top + 2, 0.3)
+    wave(g, top, 76, 0.3, seed=9, ground='stone')
+    g = g[:V].copy()
+    S = Screen(g)
+    S.stand(wade(prop('kiosk-coco'), 7, 1), 58, 50)
+    S.stand(wade(prop('posto'), 12, 2), 204, 62)
+    S.stand(wade(prop('coqueiro'), 8, 3), 132, 92)
+    S.top(tilt(prop('parasol-yellow'), 24), 16, 70)
+    S.top(prop('isopor'), 170, 84)
+    S.top(prop('colchao'), 84, 78)
+    followers(S, [('banhista', 3, 150, 146), ('turista', 6, 128, 168), ('menina', 2, 140, 190)])
+    S.who('panic', 5, 112, 212)
+    S.stand(atlas('vehicles-dawn')['kombi:green'], 40, 226, shadow=(38, 5))
+    im = S.image()
+    return im
+
+
 # ---------------------------------------------------------------- people
 def someone(who, kind='idle', i=0):
     """One of the people before he gets to them: standing about, on the phone or asleep."""
@@ -361,10 +472,11 @@ def finish_words(im, y):
 def level_1():
     L = 1440
     g = sand(3, V, L)
-    shells(g, 5, 30, (0, 110, V, L - 150))
+    shells(g, 5, 30, (0, 110, V, L - 260))
     towel(g, 156, 352, '#e8409a')
     towel(g, 20, 1010, '#3a78e0')
     footprints(g, [(120, 96), (120, 150)])
+    promenade(g, 1190, 1300)
     wave(g, 0, 76, 0.0)
     S = Screen(g)
     S.who('run', 2, 120, 156)
@@ -382,28 +494,31 @@ def level_1():
     S.stand(crate('wood'), 184, 904, shadow=(12, 3))
     S.stand(prop('lounger'), 42, 1030, shadow=(20, 3))
     S.stand(prop('isopor'), 84, 1034, shadow=(9, 2))
-    S.stand(prop('parasol-pink'), 46, 1140, shadow=(20, 5))
-    S.stand(pickup('hibiscus'), 20, 1172, shadow=(6, 2), lift=3)
+    S.stand(pickup('hibiscus'), 26, 1120, shadow=(6, 2), lift=3)
     coins(S, [(150, 1050), (150, 1068), (150, 1086), (146, 1104)])
+    S.stand(prop('kiosk-coco'), 56, 1262, shadow=(40, 5))
+    S.stand(prop('coqueiro'), 208, 1280)
+    S.stand(prop('table-yellow'), 150, 1270, shadow=(24, 4))
     salvo(S, 1300)
     im = S.image()
     label(im, 196, 352, 'Z', '#ffffff', 'arcade'); label(im, 206, 342, 'z', '#ffffff', 'tiny')
     mark(im, 53, 746)
     finish_words(im, 1300)
-    notes = [(40, 'The wave, 20 m behind'), (156, 'START'), (372, 'WAKE: asleep on a towel'), (520, 'STEER round the castle'), (660, 'A GAP: the easy line is the middle'),
-             (800, 'WAKE: the tourist, a detour to the left'), (900, 'CRATES: jump on one to open it'), (1160, 'HIBISCUS: off the easy line'), (1340, 'SALVO: everybody he brought is counted')]
-    return im, notes, ('LEVEL 1', 'THE BEACH, MORNING', '24 seconds, 2 people, no surge')
+    notes = [(40, 'The wave, 20 m behind'), (156, 'START at the water, as every level does'), (372, 'WAKE: asleep on a towel'), (520, 'STEER round the castle'), (660, 'A GAP: the easy line is the middle'),
+             (800, 'WAKE: the tourist, a detour to the left'), (900, 'CRATES: jump on one to open it'), (1110, 'HIBISCUS: off the easy line'),
+             (1245, 'THE SEAFRONT: the promenade and its kiosk are where this level ends'), (1340, 'SALVO: everybody he brought is counted')]
+    return im, notes, ('LEVEL 1', 'TO THE SEAFRONT, MORNING', '24 seconds, 2 people, no surge')
 
 
 def level_6():
     L = 1920
     g = sand(9, V, L)
-    promenade(g, 400, 492)
-    cycle_lane(g, 492, 512)
-    road(g, 512, 720, crossing=120)
-    stone(g, 720, 880)
-    road(g, 880, 1090, crossing=150)
-    stone(g, 1090, 1780)
+    shells(g, 9, 18, (0, 110, V, 700))
+    towel(g, 30, 566, '#34b860')
+    promenade(g, 820, 908)
+    cycle_lane(g, 908, 928)
+    road(g, 928, 1136, crossing=120)
+    stone(g, 1136, 1780)
     wave(g, 0, 76, 0.5, seed=4)
     S = Screen(g)
     veh = atlas('vehicles-dawn')
@@ -411,19 +526,22 @@ def level_6():
     S.stand(prop('parasol-brasil'), 60, 260, shadow=(20, 5))
     place(S, someone('menina', 'idle'), 190, 300)
     coins(S, [(120, 320), (118, 340), (118, 360), (120, 380)])
-    S.stand(prop('cart-0'), 196, 470, shadow=(18, 4))
-    S.stand(prop('stack-yellow'), 22, 482, shadow=(10, 3))
-    S.stand(veh['kombi:green'], 58, 600, shadow=(38, 5))
-    S.stand(veh['motoboy:red'], 206, 606, shadow=(18, 3))
-    S.stand(pothole(), 120, 630)
-    S.stand(veh['fusca:yellow'].transpose(Image.FLIP_LEFT_RIGHT), 186, 704, shadow=(34, 4))
-    S.stand(veh['hatch:red'].transpose(Image.FLIP_LEFT_RIGHT), 40, 700, shadow=(34, 4))
-    S.stand(prop('coqueiro'), 40, 870)
-    S.stand(prop('table-yellow'), 196, 800, shadow=(24, 4))
-    S.stand(bubble(icon_board(), '#7ae3d4'), 122, 800, shadow=(8, 2), lift=5)
-    place(S, someone('turista', 'selfie'), 174, 860)
-    S.stand(veh['coach:litoral'], 96, 990, shadow=(84, 6))
-    S.stand(veh['suv:navy'].transpose(Image.FLIP_LEFT_RIGHT), 180, 1078, shadow=(38, 5))
+    for i, x in enumerate((64, 92, 120, 148, 176)):
+        S.stand(prop('crab-%d' % (i % 2)), x, 452 + (i % 2) * 3, shadow=(8, 2))
+    coins(S, [(120, 480), (116, 500), (108, 520)])
+    place(S, someone('turista', 'selfie'), 66, 590)
+    S.stand(prop('parasol-orange'), 176, 610, shadow=(20, 5))
+    S.stand(prop('chair-blue'), 204, 622, shadow=(9, 2))
+    S.stand(prop('parasol-aqua'), 112, 716, shadow=(20, 5))
+    S.stand(bubble(icon_board(), '#7ae3d4'), 190, 730, shadow=(8, 2), lift=5)
+    S.stand(crate('wood'), 40, 740, shadow=(12, 3)); S.stand(crate('green'), 64, 744, shadow=(12, 3))
+    S.stand(prop('cart-0'), 196, 886, shadow=(18, 4))
+    S.stand(prop('stack-yellow'), 22, 898, shadow=(10, 3))
+    S.stand(veh['kombi:green'], 58, 1016, shadow=(38, 5))
+    S.stand(veh['motoboy:red'], 206, 1022, shadow=(18, 3))
+    S.stand(pothole(), 120, 1046)
+    S.stand(veh['fusca:yellow'].transpose(Image.FLIP_LEFT_RIGHT), 186, 1120, shadow=(34, 4))
+    S.stand(veh['hatch:red'].transpose(Image.FLIP_LEFT_RIGHT), 40, 1116, shadow=(34, 4))
     for i, (x, y, nm) in enumerate([(44, 1220, 'barraca-acai'), (196, 1310, 'barraca-milho'), (44, 1400, 'barraca-tapioca'), (196, 1490, 'barraca-acai'), (44, 1580, 'barraca-milho')]):
         S.stand(prop(nm), x, y, shadow=(28, 5))
         S.stand(crate('wood'), 240 - x + (30 if x < 120 else -30), y - 18, shadow=(12, 3))
@@ -435,68 +553,76 @@ def level_6():
     S.stand(atlas('objects')['feira-sign'], 120, 1170)
     salvo(S, 1780, 'praca')
     im = S.image()
-    mark(im, 190, 246); mark(im, 175, 806); mark(im, 150, 1366)
+    mark(im, 190, 246); mark(im, 67, 536); mark(im, 150, 1366)
     finish_words(im, 1780)
-    notes = [(156, 'START on the sand: a short warm-up'), (300, 'WAKE'), (446, 'THE PROMENADE: the vendor joins with his cart'), (502, 'CYCLE LANE: bikes cross both ways'),
-             (616, 'THE AVENUE: two lanes, each with its own speed, and a pothole to hop'), (800, 'THE SQUARE: room to breathe, and the surfboard'), (990, 'SECOND CROSSING: a coach fills the lane'),
-             (1300, 'THE STREET MARKET: a slalom of stalls, a crate on the other side of each'), (1540, 'ORANGES rolling down the street: spin through them'), (1820, 'SALVO')]
-    return im, notes, ('LEVEL 6', 'THE SEAFRONT, MIDDAY', '32 seconds, 4 people, 1 surge')
+    notes = [(156, 'START at the water'), (300, 'WAKE'), (452, 'CRABS: hop the row, or flip it for points'), (590, 'WAKE: a detour to the left'),
+             (724, 'THE SURFBOARD, on the far side of a parasol'), (864, 'THE SEAFRONT: the vendor joins with his cart'), (918, 'CYCLE LANE: bikes cross both ways'),
+             (1030, 'THE AVENUE: two lanes, each with its own speed, and a pothole to hop'),
+             (1300, 'THE STREET MARKET, where this level ends: a slalom of stalls, a crate on the other side of each'), (1540, 'ORANGES rolling down the street: spin through them'), (1820, 'SALVO')]
+    return im, notes, ('LEVEL 6', 'TO THE STREET MARKET, MIDDAY', '32 seconds, 4 people, 1 surge')
 
 
 def level_10():
     L = 2160
-    g = np.zeros((L, V, 3))
-    cobble(g, 0, L)
+    g = sand(15, V, L)
+    shells(g, 11, 18, (0, 110, V, 720))
+    towel(g, 150, 372, '#f4c020')
+    promenade(g, 850, 922)
+    cycle_lane(g, 922, 940)
+    road(g, 940, 1146, crossing=96)
+    cobble(g, 1146, L)
     # the alley, between two rows of houses
-    for i, y in enumerate(range(96, 520, 84)):
-        house(g, -6, y, 70, 80, i); house(g, 172, y + 20, 74, 80, i + 3)
-    # a square
-    stone(g, 540, 690)
-    # the alley again, further left, then a flight of steps
-    for i, y in enumerate(range(700, 1000, 84)):
-        house(g, 112, y, 134, 80, i + 1); house(g, -6, y + 10, 30, 76, i + 4)
-    stairs(g, 1010, 1130)
+    for i, y in enumerate(range(1160, 1400, 84)):
+        house(g, -6, y, 70, 80, i); house(g, 172, y + 14, 74, 80, i + 3)
     # a fork round a row of houses in the middle
-    for i, y in enumerate(range(1150, 1560, 84)):
+    for i, y in enumerate(range(1440, 1690, 84)):
         house(g, 86, y, 62, 80, i + 2)
-        house(g, -30, y + 12, 44, 76, i); house(g, 222, y + 30, 40, 76, i + 5)
+        house(g, -30, y + 12, 44, 76, i); house(g, 222, y + 24, 40, 76, i + 5)
     # the side alley the sea comes down
-    for i, y in enumerate((1590, 1790)):
-        house(g, -6, y, 84, 100, i + 3); house(g, 160, y + 6, 86, 100, i)
-    side_water(g, 1694, 1786, 0, 130)
-    stairs(g, 1900, 2010)
+    for i, y in enumerate((1706, 1880)):
+        house(g, -6, y, 84, 88, i + 3); house(g, 160, y + 6, 86, 82, i)
+    side_water(g, 1798, 1876, 0, 130)
+    stairs(g, 1972, 2020)
     wave(g, 0, 76, 0.9, seed=8)
     S = Screen(g)
-    obj = atlas('objects')
+    obj, veh = atlas('objects'), atlas('vehicles-dawn')
     S.who('run', 4, 120, 150)
     coins(S, [(120, 210), (120, 230), (120, 250), (120, 270)])
-    S.stand(obj['caramelo-1'], 110, 330, shadow=(9, 2))
-    S.stand(crate('wood'), 92, 420, shadow=(12, 3)); S.stand(crate('wood'), 150, 470, shadow=(12, 3))
+    S.stand(prop('parasol-yellow'), 70, 330, shadow=(20, 5))
+    place(S, someone('banhista', 'sleep'), 166, 392)
     b = ball()
-    S.stand(b, 96, 610, shadow=(4, 1.5))
-    place(S, someone('menina', 'idle'), 60, 620)
-    place(S, someone('banhista', 'idle'), 176, 640)
-    S.stand(prop('table-red'), 196, 580, shadow=(24, 4))
-    S.stand(prop('varal'), 72, 820)
-    S.stand(obj['plant'], 44, 900, shadow=(6, 2)); S.stand(obj['plant'], 100, 760, shadow=(6, 2))
-    coins(S, [(70, 720), (70, 740), (72, 900), (74, 920), (76, 940)])
-    coins(S, [(120, 1040), (120, 1080), (120, 1120)])
+    S.stand(b, 110, 596, shadow=(4, 1.5))
+    place(S, someone('menina', 'idle'), 66, 606)
+    place(S, someone('turista', 'idle'), 182, 626)
+    S.stand(prop('castle'), 30, 500, shadow=(10, 3))
+    S.stand(prop('pipa-0'), 190, 500)
+    for x, y, kind in ((60, 760, 'wood'), (104, 772, 'blue'), (150, 760, 'wood'), (194, 772, 'wood')):
+        S.stand(crate(kind), x, y, shadow=(12, 3))
+    coins(S, [(126, 690), (126, 708), (128, 800), (128, 818)])
+    S.stand(prop('kiosk-bar'), 70, 912, shadow=(52, 5))
+    S.stand(veh['coach:litoral'], 150, 1046, shadow=(84, 6))
+    S.stand(veh['suv:navy'].transpose(Image.FLIP_LEFT_RIGHT), 60, 1134, shadow=(38, 5))
+    S.stand(obj['caramelo-1'], 112, 1226, shadow=(9, 2))
+    S.stand(prop('varal'), 122, 1352)
+    S.stand(obj['plant'], 84, 1300, shadow=(6, 2)); S.stand(obj['plant'], 160, 1260, shadow=(6, 2))
+    coins(S, [(120, 1180), (120, 1200), (122, 1390), (122, 1410)])
     # left of the fork: short and nasty; right: long and safe
-    S.stand(crate('red'), 40, 1240, shadow=(12, 3)); S.stand(crate('wood'), 62, 1320, shadow=(12, 3)); S.stand(crate('wood'), 36, 1400, shadow=(12, 3))
-    S.stand(pickup('hibiscus'), 50, 1470, shadow=(6, 2), lift=3)
-    S.stand(obj['caramelo-2'], 60, 1520, shadow=(9, 2))
-    coins(S, [(186, 1200), (186, 1230), (186, 1260), (186, 1290), (186, 1400), (186, 1430), (186, 1460)])
-    place(S, someone('turista', 'selfie'), 190, 1350)
-    S.stand(prop('placa-mare'), 112, 1690)
-    S.stand(bubble(icon_picole(), '#7ae3d4'), 126, 1850, shadow=(8, 2), lift=5)
+    S.stand(crate('red'), 40, 1490, shadow=(12, 3)); S.stand(crate('wood'), 62, 1560, shadow=(12, 3)); S.stand(crate('wood'), 36, 1630, shadow=(12, 3))
+    S.stand(pickup('hibiscus'), 50, 1670, shadow=(6, 2), lift=3)
+    coins(S, [(186, 1470), (186, 1500), (186, 1530), (186, 1640), (186, 1670)])
+    place(S, someone('menina', 'selfie'), 190, 1600)
+    S.stand(prop('placa-mare'), 112, 1796)
+    S.stand(bubble(icon_picole(), '#7ae3d4'), 126, 1930, shadow=(8, 2), lift=5)
     salvo(S, 2020, 'farol')
     im = S.image()
-    mark(im, 60, 566); mark(im, 176, 586); mark(im, 191, 1296)
+    label(im, 190, 372, 'Z', '#ffffff', 'arcade')
+    mark(im, 66, 552); mark(im, 182, 572); mark(im, 191, 1546)
     finish_words(im, 2020)
-    notes = [(150, 'START: the alley is too narrow to carve in'), (330, 'CARAMELO in the way: hop him'), (445, 'CRATES on both walls: a spin between them'),
-             (615, 'THE SQUARE: a football game to run through, 2 people'), (820, 'A CLOTHES LINE: the flip clears it'), (1070, 'STEPS: a hop on every flight keeps his speed'),
-             (1330, 'A FORK: left is short with crates and a hibiscus, right is long and safe'), (1740, 'WATER FROM THE SIDE: a sign, a trickle, then the alley floods'), (1955, 'THE LAST STEPS'), (2070, 'SALVO: the lighthouse')]
-    return im, notes, ('LEVEL 10', 'THE VILLAGE, MIDDAY', '36 seconds, 5 people, 2 surges')
+    notes = [(150, 'START at the water'), (392, 'WAKE: asleep on a towel'), (610, 'A FOOTBALL GAME to spin through, 2 people'), (766, 'CRATES in a row: land on one'),
+             (890, 'THE SEAFRONT, crossed in a second'), (1046, 'THE AVENUE: a coach fills a lane'), (1226, 'THE VILLAGE, where this level ends: an alley too narrow to carve in, and Caramelo'),
+             (1352, 'A CLOTHES LINE: the flip clears it'), (1570, 'A FORK: left is short with crates and a hibiscus, right is long and safe'),
+             (1836, 'WATER FROM THE SIDE: a sign, a trickle, then the alley floods'), (1996, 'STEPS'), (2070, 'SALVO: the lighthouse')]
+    return im, notes, ('LEVEL 10', 'TO THE VILLAGE, MIDDAY', '36 seconds, 5 people, 2 surges')
 
 
 def maps():
@@ -536,9 +662,9 @@ def maps():
     return out
 
 
-SHORT = {1: ['THE WAVE', 'START', 'WAKE', 'STEER', 'A GAP', 'WAKE', 'CRATES', 'HIBISCUS', 'SALVO'],
-         6: ['START', 'WAKE', 'PROMENADE', 'CYCLE LANE', 'AVENUE', 'SQUARE', 'A COACH', 'MARKET', 'ORANGES', 'SALVO'],
-         10: ['ALLEY', 'CARAMELO', 'CRATES', 'SQUARE', 'CLOTHES', 'STEPS', 'A FORK', 'SIDE WATER', 'STEPS', 'LIGHTHOUSE']}
+SHORT = {1: ['THE WAVE', 'START', 'WAKE', 'STEER', 'A GAP', 'WAKE', 'CRATES', 'HIBISCUS', 'SEAFRONT', 'SALVO'],
+         6: ['START', 'WAKE', 'CRABS', 'WAKE', 'SURFBOARD', 'SEAFRONT', 'CYCLE LANE', 'AVENUE', 'MARKET', 'ORANGES', 'SALVO'],
+         10: ['START', 'WAKE', 'FOOTBALL', 'CRATES', 'SEAFRONT', 'AVENUE', 'VILLAGE', 'CLOTHES', 'A FORK', 'SIDE WATER', 'STEPS', 'LIGHTHOUSE']}
 
 
 def single(n):
@@ -566,7 +692,7 @@ def single(n):
 
 # ---------------------------------------------------------------- screens
 TIMES = [('MORNING', '#7ad0f0', '#fdefbf'), ('MIDDAY', '#3aa8e8', '#fff6d2'), ('AFTERNOON', '#f0a850', '#f8d898'), ('SUNSET', '#e86a78', '#f0b890')]
-PLACES = [('THE BEACH', 'PRAIA'), ('THE SEAFRONT', 'ORLA'), ('THE VILLAGE', 'VILA')]
+PLACES = [('TO THE SEAFRONT', 'ORLA'), ('TO THE STREET', 'RUA'), ('TO THE VILLAGE', 'VILA')]
 
 
 def tile(n, state, flowers):
@@ -617,7 +743,7 @@ def grid():
     done = {1: 3, 2: 2, 3: 3, 4: 1, 5: 2}
     for r, (place_, _) in enumerate(PLACES):
         y = 26 + r * 64
-        label(im, 8, y, place_ if r < 2 else 'THE VILLAGE AND THE LIGHTHOUSE', '#ffffff', 'tiny', center=False)
+        label(im, 8, y, place_ if r < 2 else 'TO THE VILLAGE AND THE LIGHTHOUSE', '#ffffff', 'tiny', center=False)
         for c in range(4):
             n = r * 4 + c + 1
             state = 'done' if n in done else 'here' if n == 6 else 'locked'
@@ -646,7 +772,7 @@ def card():
     d = ImageDraw.Draw(band)
     d.line([0, 0, V, 0], fill=(122, 108, 214, 255)); d.line([0, 95, V, 95], fill=(122, 108, 214, 255))
     text(band, 120, 10, 'LEVEL 4', C('#ffd83c'), 'arcade', shadow=INK, center=True, scale=2)
-    text(band, 120, 34, 'THE BEACH, SUNSET', (255, 255, 255, 255), 'arcade', center=True)
+    text(band, 120, 34, 'TO THE SEAFRONT, SUNSET', (255, 255, 255, 255), 'arcade', center=True)
     text(band, 22, 54, 'NEW', C('#7ae3d4'), 'arcade')
     x = keys(band, 60, 50, 'JJ')
     text(band, x + 6, 54, 'FRONT FLIP', (255, 255, 255, 255), 'arcade')
@@ -724,7 +850,7 @@ def tally():
 
 
 if __name__ == '__main__':
-    want = sys.argv[1:] or ['moves', 'maps', 'grid', 'card', 'trick', 'tally', 'gif']
+    want = sys.argv[1:] or ['moves', 'maps', 'grid', 'card', 'trick', 'flood', 'tally', 'gif']
     if 'moves' in want:
         save(moves(), 'moves', scale=2)
     if 'maps' in want:
@@ -737,6 +863,9 @@ if __name__ == '__main__':
         save(card(), 'level-card')
     if 'trick' in want:
         save(trick(), 'a-trick')
+    if 'flood' in want:
+        save(flood_village(), 'a-flood-village')
+        save(flood_seafront(), 'a-flood-seafront')
     if 'tally' in want:
         save(tally(), 'level-tally')
     if 'gif' in want:

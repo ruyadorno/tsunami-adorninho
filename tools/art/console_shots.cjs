@@ -17,6 +17,8 @@ const SHOTS = [
   { file: 'level-card', hud: { score: 14800, lives: 3, stage: ' 4', coins: 20 } },
   { file: 'a-trick', hud: { score: 17650, lives: 3, stage: ' 4', coins: 11 } },
   { file: 'level-tally', hud: { score: 22400, lives: 3, stage: ' 4', coins: 14 } },
+  { file: 'a-flood-seafront', hud: { score: 19100, lives: 3, stage: ' 4', coins: 4 } },
+  { file: 'a-flood-village', hud: { score: 61800, lives: 2, stage: '10', coins: 3 } },
 ];
 
 (async () => {
