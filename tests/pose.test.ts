@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { frameOfFollower, frameOfHim } from '../src/game/pose';
 import { IDLE, begin, step } from '../src/game/run';
-import { LEVEL_1 } from '../src/levels/level1';
+import { LEVEL_1 } from '../src/levels/seafront';
 
 const press = (name: 'left' | 'right' | 'jump') => ({ ...IDLE, [name]: true, pressed: { ...IDLE.pressed, [name]: true } });
 

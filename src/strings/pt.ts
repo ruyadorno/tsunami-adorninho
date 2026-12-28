@@ -23,10 +23,10 @@ export const PT: Words = {
     finish: 'CHEGAR',
     everybody: 'TODO MUNDO: {n}',
     go: 'APERTE UM BOTÃO',
-    moves: { steer: 'SEGURE PARA VIRAR', hop: 'PULO', spin: 'PIÃO', flip: 'MORTAL', leap: 'SALTO LONGO' },
+    moves: { steer: 'SEGURE PARA VIRAR', hop: 'PULO', crate: 'CAIA NUM CAIXOTE', bounce: 'CAIA NUM GUARDA-SOL', spin: 'MESMO LADO 2X: PIÃO', flip: 'PULE DE NOVO: MORTAL', leap: 'PIÃO E PULO: SALTO', surge: 'ONDA GRANDE VEM VELOZ', wet: 'CHÃO MOLHADO: DERRAPA', board: 'PRANCHA: PEGUE A ONDA', alley: 'FIQUE NOS BECOS' },
   },
-  calls: { flip: 'MORTAL!', spin: 'PIÃO!', leap: 'SALTO!', bounce: 'BOING!', dodge: 'POR POUCO!', crate: 'CRASH!', wake: 'VEM!', lost: 'TCHAU!', freeze: 'CONGELOU!', surge: 'RESSACA!', ouch: 'AI!' },
+  calls: { flip: 'MORTAL!', spin: 'PIÃO!', leap: 'SALTO!', bounce: 'BOING!', dodge: 'POR POUCO!', crate: 'CRASH!', wake: 'VEM!', lost: 'TCHAU!', freeze: 'CONGELOU!', surge: 'ONDÃO!', ouch: 'AI!', push: 'PRA TRÁS!', life: '+1 VIDA', surf: 'SURFE!', whistle: 'PRIIII!' },
   tally: { people: 'PESSOAS', wave: 'ONDA', tricks: 'MANOBRAS', lives: 'VIDAS', metres: '{n} m', again: 'JOGAR DE NOVO', soon: 'MAIS FASES EM BREVE' },
-  game: { gameOver: 'GAME OVER', caught: 'A ONDA PEGOU ELE!', retry: 'TENTAR DE NOVO' },
+  game: { gameOver: 'GAME OVER', caught: 'A ONDA PEGOU ELE!', retry: 'TENTAR DE NOVO', surge: 'LÁ VEM ONDA GRANDE!' },
   pause: { title: 'PAUSA', resume: 'CONTINUAR', sound: 'SOM', music: 'MÚSICA', on: 'SIM', off: 'NÃO', setting: '{name}: {value}', restart: 'REINICIAR A FASE', quit: 'SAIR PARA O INÍCIO', language: 'IDIOMA', back: 'VOLTAR', lose: 'SEUS {score} PONTOS SERÃO PERDIDOS', keep: 'CONTINUAR JOGANDO' },
 };

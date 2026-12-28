@@ -22,7 +22,11 @@ export class Water {
   private frozen = false;
   private broken = false;
 
-  constructor(scene: Phaser.Scene) {
+  /** `light` is the colour of the hour on the water: white by day. */
+  constructor(
+    scene: Phaser.Scene,
+    private readonly light = 0xffffff,
+  ) {
     if (!scene.anims.exists('wave')) {
       scene.anims.create({ key: 'wave', frames: scene.anims.generateFrameNumbers(WAVE_SHEET.key, { start: 0, end: WAVE_SHEET.frames - 1 }), frameRate: 9, repeat: -1 });
     }
@@ -33,6 +37,8 @@ export class Water {
     this.sea = scene.add.tileSprite(0, 0, VIEW, VIEW, 'sea').setOrigin(0, 0).setDepth(WATER_DEPTH);
     this.wave = scene.add.sprite(0, 0, WAVE_SHEET.key, 0).setOrigin(0, 0).setDepth(WATER_DEPTH + 1);
     this.wave.play('wave');
+    this.wave.setTint(light);
+    this.sea.setTint(light);
   }
 
   /** High ground: the wall of water comes down, and only a low roll of it goes on. */
@@ -58,7 +64,7 @@ export class Water {
       // Frozen, it stands still and turns the colour of ice.
       if (frozen) this.wave.anims.pause();
       else this.wave.anims.resume();
-      const tint = frozen ? 0xbfe8ff : 0xffffff;
+      const tint = frozen ? 0xbfe8ff : this.light;
       this.wave.setTint(tint);
       this.sea.setTint(tint);
     }

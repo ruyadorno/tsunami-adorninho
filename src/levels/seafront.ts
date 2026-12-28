@@ -1,0 +1,185 @@
+import { crate, driver, level, low, pao, parasol, person, salvo, tall, thrown, trail, walker } from './kit';
+
+/**
+ * Levels 1 to 4: from the beach to the seafront, where the sand stops at the black and white
+ * mosaic of the promenade and its kiosks. The day goes by from morning to sunset.
+ */
+
+/**
+ * Level 1, in the morning. It asks for a carve, a hop and two people woken, and has one of
+ * everything else to try a trick on: two parasols to bounce off, a row of crates to land on, two
+ * crabs to spin through.
+ */
+export const LEVEL_1 = level({
+  n: 1,
+  place: 'seafront',
+  hour: 'morning',
+  finish: 1312,
+  wave: 54,
+  teaches: ['steer', 'hop'],
+  ground: [['sand', 0], ['promenade', 1190]],
+  things: [
+    ...pao([120, 214], [120, 232], [120, 250], [116, 268], [108, 284]),
+    parasol('red', 60, 350),
+    person('banhista', 'sleep', 172, 376),
+    ...pao([160, 470], [172, 488], [176, 508], [170, 528]),
+    low('castle-big', 118, 520),
+    parasol('blue', 52, 660),
+    parasol('yellow', 192, 664),
+    low('chair-green', 30, 676),
+    ...pao([122, 610], [122, 628], [122, 646], [122, 664], [122, 682]),
+    person('turista', 'selfie', 52, 800),
+    crate(160, 900),
+    crate(184, 904),
+    walker('crab', 980, 56, 150, 26),
+    walker('crab', 992, 96, 190, 30),
+    low('lounger', 42, 1040),
+    low('isopor', 84, 1044),
+    ...pao([150, 1060], [150, 1078], [150, 1096], [146, 1114]),
+    crate(30, 1130, 'freeze'),
+    tall('kiosk-coco', 56, 1262),
+    low('table-yellow', 154, 1270),
+    tall('coqueiro', 208, 1280),
+    ...salvo(1312),
+  ],
+});
+
+/** Level 2, at midday: crates to land on, the parasol that throws him up, and crabs. */
+export const LEVEL_2 = level({
+  n: 2,
+  place: 'seafront',
+  hour: 'midday',
+  finish: 1480,
+  wave: 54,
+  teaches: ['crate', 'bounce'],
+  ground: [['sand', 0], ['promenade', 1356]],
+  things: [
+    ...trail(120, 212, 88, 300, 5),
+    crate(72, 356),
+    crate(96, 360),
+    person('banhista', 'sleep', 40, 440),
+    ...trail(64, 480, 118, 540, 4),
+    parasol('blue', 122, 590),
+    low('chair-blue', 84, 606),
+    low('bucket', 170, 600),
+    walker('crab', 690, 40, 150, 28),
+    walker('crab', 708, 200, 90, 32),
+    ...trail(150, 750, 192, 800, 4),
+    person('turista', 'selfie', 208, 830),
+    low('lounger', 52, 910),
+    low('table-red', 186, 916),
+    ...trail(118, 884, 118, 950, 4),
+    parasol('yellow', 190, 1010),
+    parasol('pink', 50, 1016),
+    low('castle', 120, 1024),
+    crate(206, 1104, 'freeze'),
+    crate(108, 1124),
+    crate(132, 1128),
+    person('menina', 'selfie', 52, 1200),
+    walker('crab', 1262, 60, 190, 40),
+    ...trail(140, 1290, 150, 1340, 3),
+    tall('kiosk-bar', 62, 1424),
+    low('table-yellow', 196, 1430),
+    ...salvo(1480),
+  ],
+});
+
+/** Level 3, in the afternoon: the spin, for a frescobol ball and a football game. The first surge. */
+export const LEVEL_3 = level({
+  n: 3,
+  place: 'seafront',
+  hour: 'afternoon',
+  finish: 1600,
+  wave: 55,
+  teaches: ['spin', 'surge'],
+  surges: [{ at: 1010, long: 1.4 }],
+  ground: [['sand', 0], ['promenade', 1476]],
+  things: [
+    ...trail(120, 212, 120, 290, 4),
+    low('castle-big', 56, 340),
+    parasol('red', 186, 336),
+    // The frescobol pair: one run between them wakes both, and the ball is the first thing to spin through.
+    person('banhista', 'idle', 90, 430),
+    person('menina', 'idle', 150, 430),
+    walker('frescobol', 430, 100, 140, 70, 1),
+    ...trail(120, 470, 66, 540, 4),
+    low('lounger', 164, 570),
+    low('isopor', 116, 576),
+    // The football game.
+    walker('bola', 650, 30, 210, 70),
+    walker('bola', 676, 210, 60, 56),
+    ...trail(64, 610, 64, 700, 5),
+    person('turista', 'selfie', 38, 770),
+    parasol('blue', 122, 810),
+    low('chair', 156, 826),
+    crate(190, 890),
+    crate(214, 894),
+    ...trail(150, 920, 120, 990, 4),
+    low('castle', 66, 1080),
+    low('bucket', 98, 1086),
+    low('table-red', 186, 1084),
+    walker('crab', 1150, 40, 200, 36),
+    walker('crab', 1170, 200, 40, 44),
+    person('surfista', 'sleep', 202, 1250),
+    crate(58, 1264, 'freeze'),
+    walker('bola', 1340, 40, 200, 80),
+    ...trail(120, 1380, 120, 1450, 4),
+    tall('kiosk-coco', 182, 1546),
+    tall('coqueiro', 22, 1556),
+    low('table-yellow', 84, 1550),
+    ...salvo(1600),
+  ],
+});
+
+/**
+ * Level 4, at sunset, the set piece of the seafront: the front flip, kite strings at knee height,
+ * a beach buggy, the lifeguard whose whistle wakes three at once, and a surge that throws things.
+ */
+export const LEVEL_4 = level({
+  n: 4,
+  place: 'seafront',
+  hour: 'sunset',
+  finish: 1720,
+  wave: 55,
+  teaches: ['flip'],
+  surges: [{ at: 1270, long: 1.6 }],
+  ground: [['sand', 0], ['promenade', 1596]],
+  things: [
+    ...trail(120, 212, 120, 280, 4),
+    low('kite', 76, 340),
+    person('menina', 'idle', 206, 350),
+    parasol('orange', 58, 430),
+    person('banhista', 'sleep', 30, 470),
+    ...trail(120, 480, 120, 520, 3),
+    driver('buggy', 570, 74),
+    ...trail(120, 620, 120, 660, 3),
+    // A wall of crates: over it with a flip, or onto it.
+    crate(62, 720),
+    crate(86, 720),
+    crate(110, 720),
+    crate(134, 720),
+    crate(158, 720),
+    crate(182, 720),
+    person('turista', 'selfie', 216, 790),
+    low('kite', 150, 860),
+    low('castle-big', 60, 866),
+    ...trail(96, 900, 96, 960, 4),
+    driver('buggy', 1010, -84),
+    crate(226, 1056, 'life'),
+    // The lifeguard: wake him and the two sunbathers near him get up too.
+    person('salvavidas', 'idle', 130, 1120),
+    person('vovo', 'sleep', 40, 1176),
+    person('surfista', 'sleep', 206, 1186),
+    low('lounger', 120, 1220),
+    thrown('parasol-orange', 70, 1290),
+    thrown('colchao', 176, 1330),
+    walker('crab', 1400, 40, 200, 40),
+    ...trail(120, 1440, 120, 1500, 4),
+    low('table-red', 60, 1520),
+    low('chair-blue', 190, 1524),
+    tall('kiosk-coco', 60, 1664),
+    tall('coqueiro', 214, 1676),
+    low('table-yellow', 150, 1668),
+    ...salvo(1720),
+  ],
+});

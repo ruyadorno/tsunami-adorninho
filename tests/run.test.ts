@@ -176,7 +176,7 @@ describe('the line', () => {
     const run = begin(level([sleeper]));
     wait(run, 3);
     const behind = follower(run, 0);
-    expect(run.y - behind.y).toBeCloseTo(RUN.speed * LINE.spacing, 0);
+    expect(Math.abs(run.y - behind.y - RUN.speed * LINE.spacing)).toBeLessThanOrEqual(1);
   });
 
   it('loses its last person to the wave first, and him only at the end', () => {
@@ -234,7 +234,7 @@ describe('what the later levels bring', () => {
     expect(run.line.length).toBe(4);
     expect(follower(run, 0).y).toBe(follower(run, 1).y);
     expect(follower(run, 0).x).toBeLessThan(follower(run, 1).x);
-    expect(run.y - follower(run, 3).y).toBeCloseTo(RUN.speed * LINE.spacing * 2, 0);
+    expect(Math.abs(run.y - follower(run, 3).y - RUN.speed * LINE.spacing * 2)).toBeLessThanOrEqual(1);
   });
 
   it('brings the wave closer in a surge, after saying so', () => {
@@ -365,5 +365,37 @@ describe('what the later levels bring', () => {
     expect(run.x).toBe(120);
     expect(copy.x).toBeLessThan(100);
     expect(copy.line).toEqual(run.line);
+  });
+});
+
+describe('the line and the wave', () => {
+  it('closes up when the water is at its heels, and only then loses its last', () => {
+    const people: Thing[] = Array.from({ length: 6 }, (_, k) => ({ kind: 'person', who: 'banhista', doing: 'idle', x: 120, y: 220 + k * 14 }));
+    const run = begin(level(people, { wave: 60 }));
+    wait(run, 3);
+    expect(run.line.length).toBe(6);
+    const loose = run.y - follower(run, 5).y;
+    // The foam comes to where the last row would be: they close up, and nobody is taken.
+    run.waveY = run.y - loose + 4;
+    wait(run, 0.1);
+    expect(run.line.length).toBe(6);
+    expect(run.y - follower(run, 5).y).toBeLessThan(loose - 4);
+    // Closer than they can close up, it takes the last.
+    run.waveY = run.y - 3 * LINE.tight * RUN.speed + 2;
+    wait(run, 0.1);
+    expect(run.line.length).toBeLessThan(6);
+  });
+
+  it('lets a long thing through once a spin has begun to let it through', () => {
+    const coach: Thing = { kind: 'mover', sprite: 'coach', x: 120, y: 300, from: 120, to: 121, speed: 0.001, rx: 80, ry: 12, h: 60 };
+    const run = begin(level([coach]));
+    run.y = 300 - 12 - 12;
+    step(run, press('left'));
+    wait(run, 0.05);
+    step(run, press('left'));
+    expect(run.mode).toBe('spin');
+    wait(run, 0.9);
+    expect(run.stats.stumbles).toBe(0);
+    expect(run.stats.dodges).toBe(1);
   });
 });

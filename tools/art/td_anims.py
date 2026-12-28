@@ -195,6 +195,26 @@ PEOPLE = {
     'menina': dict(mats=dict(skin=SKIN_TAN, aloha=['#8a1456', '#c02078', '#e8409a', '#ff78bc', '#ffb4dc'], flower=['#ffe060', '#fff0a0', '#ffffff', '#ffffff'],
                               tee=['#8a1456', '#c02078', '#e8409a', '#ff78bc'], shorts=['#2a1a5a', '#44308a', '#6a50c0', '#9a80e8', '#c8b4ff'],
                               hair=['#1c0c04', '#341808', '#52280e', '#723c18', '#986028', '#c89048'], blush=['#e88a70', '#f09a84'])),
+    # the lifeguard: red trunks and the yellow shirt of the post
+    'salvavidas': dict(hair='slick', mats=dict(skin=SKIN_TAN, aloha=['#8a6a00', '#c49a00', '#f0c810', '#ffe04a', '#fff29a'], flower=['#d8342c', '#ec6448', '#ffffff', '#ffffff'],
+                                                tee=['#8a6a00', '#c49a00', '#f0c810', '#ffe04a'], shorts=['#5a0e16', '#901c22', '#c8342c', '#ec6448', '#ffa888'],
+                                                hair=['#0c0806', '#1c120c', '#2e1e14', '#44301e', '#5e442c', '#806040'], blush=['#e88a70', '#f09a84'])),
+    # the picolé vendor: all in white, as the carts' sellers are
+    'vendedor': dict(hair='curly', mats=dict(skin=SKIN_DARK, aloha=['#8a96a8', '#b4c0d0', '#dce4ee', '#f4f8fc', '#ffffff'], flower=['#3a78e0', '#6aa0f0', '#ffffff', '#ffffff'],
+                                              tee=['#8a96a8', '#b4c0d0', '#dce4ee', '#f4f8fc'], shorts=['#0c2c6a', '#1c4c9c', '#3070cc', '#5c9cec', '#a4ccff'], blush=['#a0583c', '#b06a44'],
+                                              bead=SKIN_DARK[1:4])),
+    # the grandmother: grey hair, a lilac dress
+    'vovo': dict(mats=dict(skin=SKIN_TAN, aloha=['#4a2a6a', '#6e449a', '#9668c8', '#be96e8', '#e2c8ff'], flower=['#ffe060', '#fff0a0', '#ffffff', '#ffffff'],
+                            tee=['#4a2a6a', '#6e449a', '#9668c8', '#be96e8'], shorts=['#4a2a6a', '#6e449a', '#9668c8', '#be96e8', '#e2c8ff'],
+                            hair=['#5a5a66', '#7c7c8a', '#a0a0ae', '#c4c4d0', '#e2e2ea', '#ffffff'], blush=['#e88a70', '#f09a84'])),
+    # a fisherman of the village: a blue shirt faded by the sun, grey at the temples
+    'pescador': dict(hair='slick', mats=dict(skin=SKIN_DARK, aloha=['#1c3a5a', '#2e5a86', '#4a82b4', '#78aad8', '#b0d2f4'], flower=['#e8e8f0', '#ffffff', '#ffffff', '#ffffff'],
+                                              tee=['#1c3a5a', '#2e5a86', '#4a82b4', '#78aad8'], shorts=['#5a4a3a', '#8a745a', '#b89c78', '#dcc49c', '#f4e4c4'],
+                                              hair=['#2a2a30', '#44444e', '#62626e', '#84848e', '#a8a8b2', '#d0d0d8'], blush=['#a0583c', '#b06a44'], bead=SKIN_DARK[1:4])),
+    # a surfer: a wetsuit, and hair the sun bleached
+    'surfista': dict(mats=dict(skin=SKIN_TAN, aloha=['#06222a', '#0c3a44', '#145866', '#1e7c8c', '#34a8b8'], flower=['#0c3a44', '#145866', '#1e7c8c', '#34a8b8'],
+                                tee=['#06222a', '#0c3a44', '#145866', '#1e7c8c'], shorts=['#06222a', '#0c3a44', '#145866', '#1e7c8c', '#34a8b8'],
+                                hair=['#6a4a10', '#94701c', '#c09a30', '#e4c450', '#f8e488', '#fff8c8'], blush=['#e88a70', '#f09a84'])),
 }
 
 

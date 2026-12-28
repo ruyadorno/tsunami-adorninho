@@ -23,10 +23,10 @@ export const FR: Words = {
     finish: 'ARRIVER',
     everybody: 'TOUT LE MONDE : {n}',
     go: 'APPUIE SUR UN BOUTON',
-    moves: { steer: 'MAINTIENS POUR TOURNER', hop: 'SAUT', spin: 'TOUPIE', flip: 'SALTO AVANT', leap: 'GRAND SAUT' },
+    moves: { steer: 'MAINTENIR POUR VIRER', hop: 'SAUT', crate: 'TOMBE SUR UNE CAISSE', bounce: 'TOMBE SUR UN PARASOL', spin: 'MÊME CÔTÉ 2X : TOUPIE', flip: 'RESAUTE : SALTO', leap: 'TOUPIE, SAUT : BOND', surge: 'GROSSE VAGUE : VITE !', wet: 'SOL MOUILLÉ : GLISSE', board: 'PLANCHE : SURFE !', alley: 'RESTE DANS LES RUELLES' },
   },
-  calls: { flip: 'SALTO !', spin: 'TOUPIE !', leap: 'SAUT !', bounce: 'BOING !', dodge: 'DE PEU !', crate: 'CRAC !', wake: 'VIENS !', lost: 'SALUT !', freeze: 'GELÉE !', surge: 'DÉFERLANTE !', ouch: 'AÏE !' },
+  calls: { flip: 'SALTO !', spin: 'TOUPIE !', leap: 'SAUT !', bounce: 'BOING !', dodge: 'DE PEU !', crate: 'CRAC !', wake: 'VIENS !', lost: 'SALUT !', freeze: 'GELÉE !', surge: 'ÉNORME !', ouch: 'AÏE !', push: 'ARRIÈRE !', life: '+1 VIE', surf: 'SURF !', whistle: 'PRIIII !' },
   tally: { people: 'PERSONNES', wave: 'VAGUE', tricks: 'FIGURES', lives: 'VIES', metres: '{n} m', again: 'REJOUER', soon: "D'AUTRES NIVEAUX BIENTÔT" },
-  game: { gameOver: 'GAME OVER', caught: "LA VAGUE L'A EU !", retry: 'RÉESSAYER' },
+  game: { gameOver: 'GAME OVER', caught: "LA VAGUE L'A EU !", retry: 'RÉESSAYER', surge: 'GROSSE VAGUE EN VUE !' },
   pause: { title: 'PAUSE', resume: 'REPRENDRE', sound: 'SON', music: 'MUSIQUE', on: 'OUI', off: 'NON', setting: '{name} : {value}', restart: 'REFAIRE LE NIVEAU', quit: 'RETOUR AU TITRE', language: 'LANGUE', back: 'RETOUR', lose: 'TON SCORE DE {score} SERA PERDU', keep: 'CONTINUER À JOUER' },
 };

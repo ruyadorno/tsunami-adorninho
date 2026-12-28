@@ -49,6 +49,8 @@ export function frameOfHim(run: Run, scared = false): string {
       if (run.leaping) return `leap-${side}-${run.vz > 0 ? 0 : 1}`;
       return `jump-${ofJump(run.vz)}`;
     default: {
+      // On the board he holds one stride, leaning into the turn.
+      if (run.surf > 0) return `${ofCarve(run.vx)}-1`;
       const lean = ofCarve(run.vx);
       return `${lean === 'run' && scared ? 'panic' : lean}-${stride}`;
     }

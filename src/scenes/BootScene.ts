@@ -20,6 +20,8 @@ export class BootScene extends Phaser.Scene {
     this.load.spritesheet(WAVE_SHEET.key, 'sprites/wave.png', { frameWidth: WAVE_SHEET.w, frameHeight: WAVE_SHEET.h, spacing: WAVE_SHEET.gap });
     this.load.spritesheet(WASH_SHEET.key, 'sprites/wash.png', { frameWidth: WASH_SHEET.w, frameHeight: WASH_SHEET.h, spacing: WASH_SHEET.gap });
     this.load.image('sea', 'scenery/sea.png');
+    this.load.image('rain', 'scenery/rain.png');
+    this.load.image('beam', 'scenery/beam.png');
     for (const level of LEVELS) this.load.image(`level-${level.n}`, `scenery/level-${level.n}.png`);
     // The title is lettered once for each language; English has the plain name.
     this.load.image('title-logo', LANG === 'en' ? 'scenery/title-logo.png' : `scenery/title-logo-${LANG}.png`);
@@ -28,7 +30,7 @@ export class BootScene extends Phaser.Scene {
   create(): void {
     // `?level`, `?bot` and `?debug` go straight into a level.
     const params = new URLSearchParams(location.search);
-    if (params.has('level') || params.has('bot') || (DEBUG && !params.has('title'))) this.scene.start('Game');
+    if (params.has('level') || params.has('bot') || (DEBUG && !params.has('title'))) this.scene.start('Game', { level: Number(params.get('level')) || 1 });
     else this.scene.start('Title');
   }
 }

@@ -30,8 +30,10 @@ describe.each(LEVELS.map((l) => [l.n, l] as const))('level %i', (n, level) => {
 
   it('keeps everything on the strip', () => {
     for (const t of level.things) {
-      expect(t.x).toBeGreaterThanOrEqual(0);
-      expect(t.x).toBeLessThanOrEqual(240);
+      // What drives across, or is washed across, comes in from outside the strip.
+      const outside = t.kind === 'mover' && (t.loop === true || t.from < 0 || t.to > 240);
+      expect(t.x).toBeGreaterThanOrEqual(outside ? -120 : 0);
+      expect(t.x).toBeLessThanOrEqual(outside ? 360 : 240);
       expect(t.y).toBeLessThan(level.length);
     }
   });

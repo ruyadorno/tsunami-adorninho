@@ -200,12 +200,18 @@ export const multiplier = (run: Run): number => 1 + run.line.length;
 
 /**
  * Where the person in place `k` of the line is. They run two abreast: each row is where he was
- * one more spacing ago, and its two are a step to either side of his path.
+ * one more spacing ago, and its two are a step to either side of his path. The wave only gets the
+ * last of them once they cannot close up any more.
  */
 export function follower(run: Run, k: number): Trace {
   const row = Math.floor(k / 2) + 1;
-  const back = Math.round((row * LINE.spacing) / STEP);
-  const i = Math.max(0, run.trace.length - 1 - back);
+  // With the water at their heels they close up: the rows share what room there is.
+  const rows = Math.ceil(run.line.length / 2);
+  const room = (run.y - run.waveY - LINE.heels) / Math.max(1, rows) / RUN.speed;
+  // A spacing is so much ground, however fast he covered it.
+  const want = run.y - row * Math.max(LINE.tight, Math.min(LINE.spacing, room)) * RUN.speed;
+  let i = run.trace.length - 1;
+  while (i > 0 && run.trace[i]!.y > want) i -= 1;
   const at = run.trace[i] ?? { x: run.x, y: run.y, z: 0, vx: 0, vz: 0, flip: 0, air: false };
   const aside = (k % 2 === 0 ? -1 : 1) * LINE.aside;
   return { ...at, x: Math.max(RUN.edge - 4, Math.min(VIEW - RUN.edge + 4, at.x + aside)) };
@@ -438,8 +444,9 @@ function wake(run: Run, i: number, side: -1 | 1): void {
 
 /** Something that moves has reached him: a spin lets it through, height clears it, anything else trips. */
 function meet(run: Run, i: number, h: number): void {
+  // What a spin let through goes on through, however long it is.
+  if (run.dodged[i]) return;
   if (run.mode === 'spin') {
-    if (run.dodged[i]) return;
     run.dodged[i] = true;
     run.through += 1;
     run.stats.dodges += 1;
@@ -484,6 +491,7 @@ function touch(run: Run): void {
       run.thrownY[i] = at;
       if (at > run.y + 170) run.gone[i] = true;
       else if (over({ x: t.x, y: at }, t.rx, t.ry, run.x, run.y)) meet(run, i, t.h);
+      else run.dodged[i] = false;
       continue;
     }
     if (Math.abs(t.y - run.y) > 40) continue;
@@ -542,6 +550,7 @@ function touch(run: Run): void {
         break;
       case 'mover':
         if (over({ x: run.moverX[i]!, y: t.y }, t.rx, t.ry, run.x, run.y)) meet(run, i, t.h);
+        else run.dodged[i] = false;
         break;
       default:
         break;

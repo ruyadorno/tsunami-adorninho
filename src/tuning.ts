@@ -144,6 +144,10 @@ export const FETCH = { reach: 17 } as const;
 export const LINE = {
   /** Each row follows the one in front this far behind in time. */
   spacing: 0.32,
+  /** With the water close they close up, to no less than this between rows, in seconds. */
+  tight: 0.11,
+  /** The room the last row keeps from the foam while it can, in pixels. */
+  heels: 6,
   /** How far to each side of his path the two of a row run. */
   aside: 8,
   /** How near he has to pass to wake somebody: across and along. */

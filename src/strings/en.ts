@@ -28,13 +28,13 @@ export const EN = {
     finish: 'FINISH',
     everybody: 'EVERYBODY: {n}',
     go: 'PRESS ANY BUTTON',
-    moves: { steer: 'HOLD TO STEER', hop: 'HOP', spin: 'SPIN', flip: 'FRONT FLIP', leap: 'LONG LEAP' },
+    moves: { steer: 'HOLD TO STEER', hop: 'HOP', crate: 'LAND ON A CRATE', bounce: 'LAND ON A PARASOL', spin: 'SAME SIDE TWICE: SPIN', flip: 'JUMP AGAIN: FLIP', leap: 'SPIN, JUMP: LEAP', surge: 'BIG WAVES COME FASTER', wet: 'WET GROUND: WIDE TURNS', board: 'SURFBOARD: RIDE IT', alley: 'KEEP TO THE ALLEYS' },
   },
   /** What is called out over the play view as it happens. Short: they are read at a run. */
-  calls: { flip: 'FLIP!', spin: 'SPIN!', leap: 'LEAP!', bounce: 'BOING!', dodge: 'CLOSE!', crate: 'CRASH!', wake: 'COME ON!', lost: 'BYE!', freeze: 'FROZEN!', surge: 'SURGE!', ouch: 'OUCH!' },
+  calls: { flip: 'FLIP!', spin: 'SPIN!', leap: 'LEAP!', bounce: 'BOING!', dodge: 'CLOSE!', crate: 'CRASH!', wake: 'COME ON!', lost: 'BYE!', freeze: 'FROZEN!', surge: 'BIG WAVE!', ouch: 'OUCH!', push: 'BACK!', life: '+1 LIFE', surf: 'SURF!', whistle: 'PRIIII!' },
   /** The count at the end of a level. */
   tally: { people: 'PEOPLE', wave: 'WAVE', tricks: 'TRICKS', lives: 'LIVES', metres: '{n} m', again: 'PLAY AGAIN', soon: 'MORE LEVELS SOON' },
-  game: { gameOver: 'GAME OVER', caught: 'THE WAVE GOT HIM!', retry: 'TRY AGAIN' },
+  game: { gameOver: 'GAME OVER', caught: 'THE WAVE GOT HIM!', retry: 'TRY AGAIN', surge: 'BIG WAVE COMING!' },
   pause: { title: 'PAUSED', resume: 'RESUME', sound: 'SOUND', music: 'MUSIC', on: 'ON', off: 'OFF', /** A setting and what it is set to, on one button. */ setting: '{name}: {value}', restart: 'RESTART LEVEL', quit: 'QUIT TO TITLE', language: 'LANGUAGE', back: 'BACK', lose: 'YOUR SCORE OF {score} WILL BE LOST', keep: 'KEEP PLAYING' },
 } as const;
 

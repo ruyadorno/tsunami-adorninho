@@ -41,19 +41,28 @@ try {
       if (mask !== last) changes += 1;
       last = mask;
       step(run, before);
-      for (const h of run.happened) if (h.what === 'stumble' || h.what === 'lost' || h.what === 'caught') return undefined;
+      for (const h of run.happened) {
+        if (h.what !== 'stumble' && h.what !== 'lost' && h.what !== 'caught') continue;
+        why[h.what] = (why[h.what] ?? 0) + 1;
+        return undefined;
+      }
       if (run.mode === 'safe') break;
     }
     return { run, before, mask: last, changes, masks, parent: node };
   };
+
+  /** Why runs were given up, counted over the last moments of a search: what to look at when no way is found. */
+  let why = {};
 
   const solve = (level) => {
     const things = level.things;
     const people = things.map((t, i) => (t.kind === 'person' ? i : -1)).filter((i) => i >= 0);
     let beam = [{ run: begin(level), before: idle, mask: 0, changes: 0, masks: [], parent: undefined }];
     let done;
+    let reached = 0;
     for (let tick = 0; tick < (90 * 60) / EVERY && beam.length > 0 && !done; tick++) {
       const next = new Map();
+      if (tick % 8 === 0) why = {};
       for (const node of beam) {
         const run = node.run;
         const holding = (node.mask & J) !== 0;
@@ -78,7 +87,10 @@ try {
           if (!child) continue;
           const r = child.run;
           // Somebody left behind asleep is not this way.
-          if (people.some((i) => !r.gone[i] && things[i].y < r.y - 26)) continue;
+          if (people.some((i) => !r.gone[i] && things[i].y < r.y - 26)) {
+            why.passed = (why.passed ?? 0) + 1;
+            continue;
+          }
           if (r.mode === 'safe') {
             if (r.line.length === people.length && (!done || score(child) > score(done))) done = child;
             continue;
@@ -88,9 +100,10 @@ try {
           if (!there || score(child) > score(there)) next.set(key, child);
         }
       }
-      beam = [...next.values()].sort((a, b) => guide(b, things, people) - guide(a, things, people)).slice(0, BEAM);
+      for (const n of next.values()) reached = Math.max(reached, n.run.y);
+      beam = [...next.values()].toSorted((a, b) => guide(b, things, people) - guide(a, things, people)).slice(0, BEAM);
     }
-    return done;
+    return done ?? { reached };
   };
 
   /** What makes one finished way better than another. */
@@ -120,9 +133,9 @@ try {
     if (only.length > 0 && !only.includes(level.n)) continue;
     const t0 = Date.now();
     const found = solve(level);
-    if (!found) {
+    if (!found.run) {
       failed += 1;
-      console.log(`level ${level.n}: NO WAY FOUND that wakes everybody and trips on nothing`);
+      console.log(`level ${level.n}: NO WAY FOUND that wakes everybody and trips on nothing. The best runs got to y ${Math.round(found.reached)} of ${level.finish}, and ended by: ${JSON.stringify(why)}.`);
       continue;
     }
     const r = found.run;
@@ -130,7 +143,7 @@ try {
     console.log(`level ${level.n}: ${r.t.toFixed(1)} s, ${r.line.length}/${peopleIn(level)} people, ${r.stats.pao} pão, ${r.stats.crates} crates, ${r.stats.jumps} jumps, closest ${r.stats.closest.toFixed(1)} m, ${found.changes} presses, score ${r.score}  (${((Date.now() - t0) / 1000).toFixed(1)} s to find)`);
   }
 
-  const lines = Object.keys(ways).map(Number).sort((a, b) => a - b).map((n) => `  ${n}: { keys: ${JSON.stringify(ways[n].keys)} },`);
+  const lines = Object.keys(ways).map(Number).toSorted((a, b) => a - b).map((n) => `  ${n}: { keys: ${JSON.stringify(ways[n].keys)} },`);
   writeFileSync(new URL('../../src/levels/ways.ts', import.meta.url), `import type { Way } from '../game/bot';
 
 /**

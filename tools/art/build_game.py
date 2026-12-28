@@ -23,8 +23,8 @@ from PIL import Image, ImageDraw
 
 import td_anims
 import topdown
-from mock_levels import deck, promenade, towel
-from mock_tsunami import (FRAMES, SEA, C, V, atlas, bubble, crate, footprints, icon_picole, label, logo, pickup, prop, rgb, sand,
+from mock_levels import cobble, cycle_lane, deck, house, lighthouse, pier, promenade, road, stairs, stone, tinted, towel
+from mock_tsunami import (FRAMES, SEA, C, V, atlas, bubble, crate, footprints, icon_picole, label, logo, noise, pickup, prop, rgb, sand,
                           shells, wave)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +32,7 @@ PUBLIC = os.path.join(HERE, '..', '..', 'public', 'assets')
 SIDE = 72
 
 HIS = ['run-ll', 'run-l', 'run', 'run-r', 'run-rr', 'panic', 'jump', 'flip', 'spin-l', 'spin-r', 'leap-l', 'leap-r', 'tap-l', 'tap-r', 'hit', 'celebrate', 'idle']
-WHO = ['banhista', 'turista']
+WHO = ['banhista', 'turista', 'menina', 'salvavidas', 'vendedor', 'vovo', 'pescador', 'surfista']
 # What somebody in the line does: run behind him, do the jump and the flip he did, cheer at the end.
 THEIRS = {'run': (None, 8), 'jump': (td_anims.jump, 6), 'flip': (td_anims.flip, 8), 'cheer': (td_anims.celebrate, 6)}
 
@@ -55,12 +55,18 @@ def frames_of_people():
                 path = os.path.join(FRAMES, '%s-%d.png' % (who, i) if move == 'run' else '%s-do-%s-%d.png' % (who, move, i))
                 jobs.append((path, td_anims.person(who, i, move=fn)))
                 names.append(('%s-%s-%d' % (who, move, i), path))
-    found = {'banhista': ('sleep', dict(td_anims.asleep(0), **td_anims.PEOPLE['banhista'])),
-             'turista': ('selfie', dict(td_anims.idle(0), **td_anims.PEOPLE['turista'], heading=-30, look=20, near_arm=[(0.2, 23, 5.9), (4.5, 24.0, 9.0), (8.0, 29.5, 7.0)]))}
-    for who, (doing, pose) in found.items():
-        path = os.path.join(FRAMES, '%s-%s-0.png' % (who, doing))
-        jobs.append((path, pose))
-        names.append(('%s-%s' % (who, doing), path))
+    # How each is found: standing about, and some of them lying in the sun or holding a phone up.
+    selfie = dict(heading=-30, look=20, near_arm=[(0.2, 23, 5.9), (4.5, 24.0, 9.0), (8.0, 29.5, 7.0)])
+    for who in WHO:
+        found = {'idle': td_anims.idle(0)}
+        if who in ('banhista', 'vovo', 'surfista'):
+            found['sleep'] = td_anims.asleep(0)
+        if who in ('turista', 'menina'):
+            found['selfie'] = dict(td_anims.idle(0), **selfie)
+        for doing, pose in found.items():
+            path = os.path.join(FRAMES, '%s-%s-0.png' % (who, doing))
+            jobs.append((path, dict(pose, **td_anims.PEOPLE[who])))
+            names.append(('%s-%s' % (who, doing), path))
     with Pool() as pool:
         pool.map(_render, jobs)
     return names
@@ -114,20 +120,209 @@ def foam(w):
     return Image.fromarray(a, 'RGBA')
 
 
+INK = (26, 16, 36, 255)
+
+
+def blank(w, h):
+    im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    return im, ImageDraw.Draw(im)
+
+
+def bike(k):
+    """Somebody on a bicycle, seen from the side, going right."""
+    im, d = blank(30, 30)
+    for cx in (6, 23):
+        d.ellipse([cx - 6, 17, cx + 6, 29], outline=INK, width=2)
+        d.ellipse([cx - 4, 19, cx + 4, 27], outline=C('#b8b8c8'))
+        d.line([cx, 23, cx + (3 if k else 0), 23 + (0 if k else 3)], fill=C('#b8b8c8'))
+    d.line([6, 23, 13, 14], fill=C('#e2386a'), width=2); d.line([13, 14, 22, 14], fill=C('#e2386a'), width=2)
+    d.line([22, 14, 23, 23], fill=C('#e2386a'), width=2); d.line([13, 14, 15, 23], fill=C('#e2386a'), width=2); d.line([15, 23, 6, 23], fill=C('#e2386a'))
+    d.line([21, 10, 23, 14], fill=INK); d.line([20, 10, 24, 10], fill=INK)
+    d.rectangle([10, 12, 15, 13], fill=INK)
+    # the rider: legs, shirt, head and helmet
+    d.line([13, 13, 16 + (2 if k else 0), 18], fill=C('#8a4a2a'), width=2); d.line([16 + (2 if k else 0), 18, 15, 23 - (3 if k else 0)], fill=C('#8a4a2a'), width=2)
+    d.polygon([(11, 13), (15, 13), (19, 5), (15, 4)], fill=C('#34b860'), outline=INK)
+    d.line([18, 6, 21, 10], fill=C('#8a4a2a'), width=2)
+    d.ellipse([15, 0, 21, 6], fill=C('#a8643c'), outline=INK)
+    d.pieslice([14, -1, 22, 6], 180, 360, fill=C('#ffd83c'), outline=INK)
+    return im
+
+
+def chicken(k):
+    im, d = blank(13, 12)
+    d.ellipse([1, 3, 10, 9], fill=C('#fff6e6'), outline=INK)
+    d.polygon([(1, 5), (0, 2), (3, 4)], fill=C('#fff6e6'), outline=INK)
+    d.ellipse([8, 0, 12, 5], fill=C('#fff6e6'), outline=INK)
+    d.point([(10, 0), (11, 0)], fill=C('#d8342c')); d.point([(12, 3)], fill=C('#f0a020')); d.point([(10, 2)], fill=INK)
+    for x in ((4, 7) if k else (5, 8)):
+        d.line([x, 10, x, 11], fill=C('#f0a020'))
+    return im
+
+
+def orange():
+    im, d = blank(7, 7)
+    d.ellipse([0, 0, 6, 6], fill=C('#f08a1c'), outline=INK)
+    d.point([(2, 2)], fill=C('#ffd080')); d.point([(3, 0)], fill=C('#34a854'))
+    return im
+
+
+def small_ball():
+    im, d = blank(5, 5)
+    d.ellipse([0, 0, 4, 4], fill=C('#ffe04a'), outline=INK)
+    return im
+
+
+def net_across(w=80):
+    """A fishing net hauled across the way: floats along its top, mesh under them."""
+    im, d = blank(w, 13)
+    for x in range(w):
+        for y in range(3, 12):
+            if (x + y) % 4 == 0 or (x - y) % 4 == 0:
+                im.putpixel((x, y), C('#2a6a5a'))
+    d.line([0, 3, w - 1, 3], fill=INK); d.line([0, 12, w - 1, 12], fill=C('#1a4a3e'))
+    for x in range(2, w, 9):
+        d.ellipse([x, 0, x + 4, 4], fill=C('#f08030'), outline=INK)
+    return im
+
+
+def kite_line(w=72):
+    """A kite's line pegged across the sand at knee height, with its bows."""
+    im, d = blank(w, 12)
+    d.line([1, 9, w - 2, 3], fill=C('#fff6d2')); d.line([1, 10, w - 2, 4], fill=INK)
+    for x in (1, w - 3):
+        d.rectangle([x, 6 if x == 1 else 1, x + 1, 11], fill=C('#8a5c26'), outline=None)
+    for k, x in enumerate(range(10, w - 8, 9)):
+        y = 9 - round((x - 1) * 6 / (w - 3))
+        col = C(['#e2386a', '#ffd83c', '#3a78e0', '#34b860'][k % 4])
+        d.polygon([(x - 2, y - 2), (x, y), (x - 2, y + 2)], fill=col); d.polygon([(x + 2, y - 2), (x, y), (x + 2, y + 2)], fill=col)
+    return im
+
+
+def gush(k):
+    """A tongue of water out of a side alley."""
+    im, d = blank(54, 14)
+    d.ellipse([0, 2, 53, 13], fill=C('#2cb8d8'), outline=C('#ffffff'))
+    d.ellipse([4, 4, 49, 11], fill=C('#6fdde6'))
+    for x in range(3 + k * 3, 50, 7):
+        d.point([(x, 3 + (x * 5 + k) % 3), (x + 1, 11 - (x * 3) % 2)], fill=C('#ffffff'))
+    d.arc([1, 1, 52, 12], 190, 350, fill=C('#ffffff'))
+    return im
+
+
+def pedalinho():
+    """A swan pedal boat: the lake's, loose on the wave."""
+    im, d = blank(42, 28)
+    d.ellipse([2, 12, 39, 27], fill=C('#ffffff'), outline=INK)
+    d.ellipse([8, 15, 33, 24], fill=C('#6fdde6'), outline=C('#b8c8d8'))
+    d.rectangle([10, 18, 31, 19], fill=C('#e2386a'))
+    d.rectangle([17, 1, 23, 14], fill=C('#ffffff'), outline=INK)
+    d.ellipse([15, 0, 25, 8], fill=C('#ffffff'), outline=INK)
+    d.polygon([(19, 6), (22, 6), (20, 10)], fill=C('#f08a1c'), outline=INK)
+    d.point([(18, 3), (22, 3)], fill=INK)
+    return im
+
+
+def surfboard(ride=False):
+    """A surfboard lying on the sand, nose to the sea; and the same one under his feet."""
+    if ride:
+        im, d = blank(34, 11)
+        d.ellipse([0, 1, 33, 9], fill=C('#ffd83c'), outline=INK)
+        d.line([3, 5, 30, 5], fill=C('#e2386a')); d.line([6, 3, 27, 3], fill=C('#fff6c0'))
+        return im
+    im, d = blank(13, 30)
+    d.ellipse([0, 0, 12, 29], fill=C('#ffd83c'), outline=INK)
+    d.line([6, 2, 6, 27], fill=C('#e2386a')); d.line([4, 4, 4, 24], fill=C('#fff6c0'))
+    d.rectangle([5, 24, 7, 26], fill=C('#3a78e0'))
+    return im
+
+
+def heart_crate():
+    im = crate('red')
+    d = ImageDraw.Draw(im)
+    for x, y in ((8, 12), (9, 12), (12, 12), (13, 12), (7, 13), (8, 13), (9, 13), (10, 13), (11, 13), (12, 13), (13, 13), (14, 13), (7, 14), (8, 14), (9, 14), (10, 14),
+                 (11, 14), (12, 14), (13, 14), (14, 14), (8, 15), (9, 15), (10, 15), (11, 15), (12, 15), (13, 15), (9, 16), (10, 16), (11, 16), (12, 16), (10, 17), (11, 17)):
+        im.putpixel((x, y), C('#ffffff'))
+    return im
+
+
+def red_crate():
+    """The breakwater's crate: red, with a white wave on its front."""
+    im = crate('red')
+    d = ImageDraw.Draw(im)
+    d.line([4, 16, 7, 13, 10, 16, 13, 13, 16, 16], fill=C('#ffffff'))
+    return im
+
+
+def rain(w=64, h=64):
+    """A tile of rain, falling a little aslant."""
+    im, d = blank(w, h)
+    for k in range(26):
+        x = (k * 37) % w
+        y = (k * 23 + (k * k) % 11) % h
+        for j in range(5):
+            im.putpixel(((x - j // 2) % w, (y + j) % h), (214, 236, 255, 150 if j < 4 else 80))
+    return im
+
+
+def beam(w=240, h=150):
+    """The light of the lighthouse: a cone that is brightest along its middle."""
+    im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    a = np.array(im)
+    for y in range(h):
+        half = 6 + y * 0.42
+        for x in range(w):
+            dx = abs(x - w / 2)
+            if dx < half:
+                v = (1 - dx / half) * (1 - y / h * 0.5)
+                if v * 3.2 > BAYER4[y % 4][x % 4]:
+                    a[y, x] = (255, 244, 190, 70)
+    return Image.fromarray(a, 'RGBA')
+
+
+BAYER4 = [[v / 16.0 for v in row] for row in ([0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5])]
+
+
 def things():
-    got = {name: prop(name) for name in ('parasol-red', 'parasol-blue', 'parasol-yellow', 'parasol-pink', 'castle-big', 'chair-green', 'lounger', 'isopor',
-                                         'kiosk-coco', 'coqueiro', 'table-yellow', 'posto', 'crab-0', 'crab-1', 'colchao')}
+    got = {name: prop(name) for name in ('parasol-red', 'parasol-blue', 'parasol-yellow', 'parasol-pink', 'parasol-orange', 'parasol-aqua', 'castle-big', 'castle',
+                                         'chair', 'chair-green', 'chair-blue', 'lounger', 'isopor', 'kiosk-coco', 'kiosk-bar', 'coqueiro', 'table-yellow', 'table-red',
+                                         'posto', 'crab-0', 'crab-1', 'colchao', 'bucket', 'heap', 'burrow', 'boia', 'canoa', 'barraca-acai', 'barraca-milho',
+                                         'barraca-tapioca', 'boards', 'stack-red', 'crates-1', 'crates-2', 'varal')}
+    got['cart'] = prop('cart-0')
+    for name in ('bola-0', 'bola-1', 'cone', 'barrier', 'hydrant', 'vendor-table', 'plant', 'wet-sign', 'banca', 'bus-stop', 'feira-sign'):
+        got[name] = atlas('objects')[name]
+    for k in range(4):
+        got['caramelo-%d' % k] = atlas('objects')['caramelo-%d' % k]
+    cars = atlas('vehicles-dawn')
+    for ours, theirs in (('fusca-blue', 'fusca:blue'), ('fusca-yellow', 'fusca:yellow'), ('kombi-green', 'kombi:green'), ('kombi-red', 'kombi:red'),
+                         ('hatch-white', 'hatch:white'), ('hatch-red', 'hatch:red'), ('pickup-red', 'pickup:red'), ('coach', 'coach:litoral'), ('buggy', 'fusca-bare:yellow')):
+        got[ours] = cars[theirs]
     # The flag of Brazil on its pole: the Escape game's pair of flags without the second one.
     got['flag'] = atlas('objects')['flag-pair'].crop((0, 0, 25, 94))
     got['crate-wood'] = crate('wood')
     got['crate-blue'] = crate('blue')
+    got['crate-red'] = red_crate()
+    got['crate-heart'] = heart_crate()
+    got['bike-0'] = bike(0)
+    got['bike-1'] = bike(1)
+    got['chicken-0'] = chicken(0)
+    got['chicken-1'] = chicken(1)
+    got['gush-0'] = gush(0)
+    got['gush-1'] = gush(1)
+    got['orange'] = orange()
+    got['frescobol'] = small_ball()
+    got['net'] = net_across()
+    got['kite'] = kite_line()
+    got['pedalinho'] = pedalinho()
+    got['board'] = surfboard()
+    got['board-ride'] = surfboard(True)
+    got['farol'] = lighthouse()
     got['pao'] = pickup('pao')
     got['hibiscus'] = pickup('hibiscus')
     got['life'] = pickup('life')
     got['picole'] = bubble(icon_picole(), '#7ae3d4')
     got['shadow'] = shadow(9, 3)
     got['shadow-big'] = shadow(20, 5)
-    got['foam'] = foam(96)
+    got['foam'] = foam(240)
     # a plank and a puff, for a crate that has just been opened
     bit = Image.new('RGBA', (7, 3), C('#b88440'))
     ImageDraw.Draw(bit).line([0, 0, 6, 0], fill=C('#f0cc88'))
@@ -135,7 +330,7 @@ def things():
     drop = Image.new('RGBA', (3, 3), (0, 0, 0, 0))
     ImageDraw.Draw(drop).rectangle([0, 0, 2, 2], fill=(255, 255, 255, 255))
     got['drop'] = drop
-    return shelves(got)
+    return shelves(got, 768)
 
 
 def wave_frames(n=8, h=112, gap=2):
@@ -212,19 +407,54 @@ def sea(h=60):
     return Image.fromarray(a.astype(np.uint8), 'RGB')
 
 
-def level_1():
-    """The ground of level 1: sand, the mosaic of the promenade, and the deck with SALVO on it."""
-    L = 1440
-    g = sand(3, V, L)
-    shells(g, 5, 30, (0, 110, V, L - 260))
-    towel(g, 156, 356, '#e8409a')
-    towel(g, 20, 1020, '#3a78e0')
+def grass(g, y0, y1):
+    """The headland under the lighthouse: short grass, and a path worn up the middle of it."""
+    w = g.shape[1]
+    n = noise(w, y1 - y0, 7, y0 + 11)
+    for y in range(y0, y1):
+        for x in range(w):
+            g[y, x] = rgb('#5aa84a') if n[y - y0, x] < 0.55 else rgb('#6cbc58')
+            if (x * 13 + y * 7) % 41 == 0:
+                g[y, x] = rgb('#3e8a3a')
+            elif (x * 5 + y * 11) % 67 == 0:
+                g[y, x] = rgb('#a8e078')
+            if abs(x - w / 2 + 6 * math.sin(y / 23.0)) < 13 and n[y - y0, x] < 0.8:
+                g[y, x] = rgb('#d8c088') if (x + y) % 3 else rgb('#c4a870')
+    g[y0:y0 + 2, :] = rgb('#3e8a3a')
+
+
+def market(g, y0, y1):
+    """The square of the street market: pale paving, and the kerb it begins with."""
+    stone(g, y0, y1)
+    g[y0:y0 + 3, :] = rgb('#b8b2a4')
+
+
+GROUND = {'promenade': promenade, 'cyclelane': cycle_lane, 'road': road, 'market': market, 'pier': pier, 'cobble': cobble, 'stairs': stairs, 'grass': grass, 'deck': deck}
+TOWELS = ['#e8409a', '#3a78e0', '#34b860', '#f08a1c']
+
+
+def ground_of(level):
+    """The ground of a level, from its data: what is underfoot, the houses of its alleys, a towel under whoever sleeps, and SALVO on the deck."""
+    L = level['length']
+    g = sand(3 + level['n'], V, L)
+    first = min(s['from'] for s in level['ground'] if s['ground'] != 'sand')
+    shells(g, 5 + level['n'], 30, (0, 110, V, first - 20))
+    for k, t in enumerate(level['things']):
+        if t['kind'] == 'person' and t.get('doing') == 'sleep':
+            towel(g, t['x'] - 15, t['y'] - 9, TOWELS[(k + level['n']) % len(TOWELS)])
     footprints(g, [(120, 110), (120, 150)])
-    promenade(g, 1190, 1300)
-    deck(g, 1300, L)
+    for s in level['ground']:
+        if s['ground'] != 'sand':
+            GROUND[s['ground']](g, s['from'], min(L, s['to']))
+    for h in level['houses']:
+        house(g, h['x'], h['y'], h['w'], h['h'], h['k'])
     im = Image.fromarray(np.clip(g, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
     for i, ch in enumerate('SALVO'):
-        label(im, 78 + i * 20, 1328, ch, '#fff6d2', 'arcade')
+        label(im, 78 + i * 20, level['finish'] + 16, ch, '#fff6d2', 'arcade')
+    if level.get('rain'):
+        im = tinted(im, 'rain')
+    if level['hour'] in ('afternoon', 'sunset', 'night'):
+        im = tinted(im, level['hour'])
     return im.convert('RGB')
 
 
@@ -255,7 +485,12 @@ if __name__ == '__main__':
         save(wash_frames(), 'sprites', 'wash.png')
         save(sea(), 'scenery', 'sea.png')
     if 'ground' in want:
-        save(level_1(), 'scenery', 'level-1.png')
+        # node tools/levels/export.mjs writes what the levels are
+        with open(os.path.join(HERE, 'out', 'levels.json')) as f:
+            for level in json.load(f):
+                save(ground_of(level), 'scenery', 'level-%d.png' % level['n'])
+        save(rain(), 'scenery', 'rain.png')
+        save(beam(), 'scenery', 'beam.png')
     if 'title' in want:
         for lang in ('en', 'pt', 'fr'):
             save(logo(lang), 'scenery', 'title-logo.png' if lang == 'en' else 'title-logo-%s.png' % lang)

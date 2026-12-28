@@ -4,19 +4,20 @@ import { sfx } from '../audio/sfx';
 import { buildAxe } from '../audio/songs/beach';
 import { VIEW } from '../config';
 import { botButtons } from '../game/bot';
-import { type Level, type Thing, type Who, flowersFor, peopleIn } from '../game/level';
+import { type Lesson, type Level, type Thing, type Who, flowersFor, housesOf, peopleIn } from '../game/level';
 import { frameOfFollower, frameOfHim } from '../game/pose';
 import { type Buttons, type Happening, IDLE, type Run, begin, follower, gapOf, step, tally } from '../game/run';
 import { fill, points } from '../game/words';
 import { intents } from '../input/intents';
-import { levelByNumber } from '../levels';
+import { LEVELS, levelByNumber } from '../levels';
 import { WAYS } from '../levels/ways';
 import { storage } from '../storage';
 import { STR } from '../strings';
-import { LIVES, PAYS, RUN, STEP } from '../tuning';
+import { LIVES, PAYS, RUN, STEP, SURGE } from '../tuning';
 import { hud } from '../ui/hud';
 import { type ViewCamera, fitCamera } from '../view';
 import { DEPTH, FEET } from '../views/actor';
+import type { Intent } from '../input/intents';
 import { INK, Layer } from '../views/ui';
 import { Water } from '../views/water';
 
@@ -43,12 +44,15 @@ interface Shown {
   shadow?: Phaser.GameObjects.Image;
   /** The foam round the foot of what stays standing in the water. */
   foam?: Phaser.GameObjects.Image;
+  /** Where it was a moment ago, for what turns to face the way it goes. */
+  was?: number;
 }
 
 /** Somebody in the line. `blend` is how much of the way from where they were found they still have to go. */
 interface Behind {
   who: Who;
   sprite: Phaser.GameObjects.Sprite;
+  wasX: number;
   shadow: Phaser.GameObjects.Image;
   fromX: number;
   fromY: number;
@@ -67,6 +71,25 @@ interface Afloat {
 
 /** Where in its picture a thing meets the ground, across it, when that is not the middle. */
 const FOOT: Readonly<Record<string, number>> = { coqueiro: 0.84 };
+/** The light of each hour on whatever stands on the ground: the ground's own picture is painted in it already. */
+const LIGHT: Readonly<Record<Level['hour'], number>> = { morning: 0xffffff, midday: 0xffffff, afternoon: 0xffeeda, sunset: 0xffd8cc, night: 0x8c9cf0 };
+const RAINY = 0xc4d6e6;
+/** The buttons a lesson of the start card shows beside its words. */
+const PRESSES: Readonly<Record<Lesson, readonly Intent[]>> = {
+  steer: ['left', 'right'],
+  hop: ['jump'],
+  crate: ['jump'],
+  bounce: ['jump'],
+  spin: ['left', 'left'],
+  flip: ['jump', 'jump'],
+  leap: ['right', 'right', 'jump'],
+  surge: [],
+  wet: [],
+  board: [],
+  alley: [],
+};
+/** Caramelo is in the pictures of the things, seen from the side, and everybody else among the people. */
+const DOG = 'caramelo';
 /** Below this many metres of gap he looks over his shoulder, and the alarm sounds once. */
 const CLOSE = 6;
 /** How long after the wave got him the level starts again. */
@@ -97,11 +120,21 @@ export class GameScene extends Phaser.Scene {
   private shown: Array<Shown | undefined> = [];
   private behind = new Map<number, Behind>();
   private afloat: Afloat[] = [];
+  private walls: Array<{ foot: number; foam: Phaser.GameObjects.Image }> = [];
   private ui!: Layer;
   private card?: Layer;
   private count?: Layer;
   private blink?: Phaser.GameObjects.BitmapText;
   private wasClose = false;
+  /** The score he came into the level with: what he has again when the wave gets him. */
+  private cameWith = 0;
+  /** The light of the hour, laid on everything that is not the ground. */
+  private light = 0xffffff;
+  private rain?: Phaser.GameObjects.TileSprite;
+  private beam?: Phaser.GameObjects.Image;
+  private night?: Phaser.GameObjects.Rectangle;
+  private board?: Phaser.GameObjects.Image;
+  private warning?: Layer;
   /** The points of this game that are on the displays: what RESTART and QUIT would lose. */
   atStake = 0;
   /** Where he stood when the run ended, for the walk to the middle of the deck. */
@@ -123,7 +156,8 @@ export class GameScene extends Phaser.Scene {
   create(data: GameData): void {
     this.level = levelByNumber(data.level ?? 1);
     this.lives = data.lives ?? LIVES;
-    this.run = begin(this.level, data.score ?? 0);
+    this.cameWith = data.score ?? 0;
+    this.run = begin(this.level, this.cameWith);
     this.bot = new URLSearchParams(location.search).has('bot');
     this.stage = data.again || this.bot ? 'run' : 'card';
     this.since = 0;
@@ -132,19 +166,26 @@ export class GameScene extends Phaser.Scene {
     this.shown = [];
     this.behind = new Map();
     this.afloat = [];
+    this.walls = [];
     this.card = undefined;
     this.count = undefined;
     this.blink = undefined;
     this.wasClose = false;
+    this.warning = undefined;
+    this.light = this.level.rain ? RAINY : LIGHT[this.level.hour];
     this.waveY = this.run.waveY;
     this.atStake = this.run.score;
 
     this.view = fitCamera(this).setBackgroundColor('#0b2a5c');
     this.add.image(0, 0, `level-${this.level.n}`).setOrigin(0, 0).setDepth(DEPTH.ground);
-    this.water = new Water(this);
+    this.water = new Water(this, this.level.hour === 'night' ? 0x9cb0f4 : 0xffffff);
     this.level.things.forEach((thing, i) => (this.shown[i] = this.show(thing)));
+    for (const s of this.shown) s?.main.setTint(this.light);
+    this.houses();
     this.heroShadow = this.add.image(this.run.x, this.run.y, 'things', 'shadow');
-    this.hero = this.add.sprite(this.run.x, this.run.y, 'adorninho', 'idle-0').setOrigin(0.5, FEET);
+    this.board = this.add.image(this.run.x, this.run.y, 'things', 'board-ride').setVisible(false);
+    this.hero = this.add.sprite(this.run.x, this.run.y, 'adorninho', 'idle-0').setOrigin(0.5, FEET).setTint(this.light);
+    this.weather();
     this.ui = new Layer(this, DEPTH.ui);
     if (this.stage === 'card') this.card = this.startCard();
 
@@ -189,7 +230,7 @@ export class GameScene extends Phaser.Scene {
     } else if (this.stage === 'caught') {
       this.waveY += this.level.wave * dt;
       if (this.since > AFTER_CAUGHT) {
-        if (this.lives > 0) this.scene.restart({ level: this.level.n, lives: this.lives, score: 0, again: true } satisfies GameData);
+        if (this.lives > 0) this.scene.restart({ level: this.level.n, lives: this.lives, score: this.cameWith, again: true } satisfies GameData);
         else this.gameOver();
       }
     } else if (this.stage === 'over') {
@@ -199,7 +240,7 @@ export class GameScene extends Phaser.Scene {
       if (this.since > BEFORE_COUNT) this.startCount();
     } else if (this.stage === 'tally') {
       this.ebb(dt);
-      if (any && this.since > 3.4) this.scene.start('Title');
+      if (any && this.since > 3.4) this.onward();
     }
 
     this.draw(time);
@@ -265,10 +306,51 @@ export class GameScene extends Phaser.Scene {
       }
       case 'crate': {
         const s = this.shown[h.thing];
-        if (s) this.burst(s.thing.x, s.thing.y, s.thing.kind === 'crate' && s.thing.colour === 'blue');
+        if (s && s.thing.kind === 'crate') this.burst(s.thing.x, s.thing.y, s.thing.colour);
         this.hide(h.thing);
         break;
       }
+      case 'push':
+        sfx('splash');
+        this.call(VIEW / 2, this.waveY + 6, STR.calls.push, INK.red, 'arcade');
+        this.view.cam.shake(160, 0.005);
+        break;
+      case 'life':
+        sfx('sticker');
+        this.lives += 1;
+        this.call(run.x, run.y - 40, STR.calls.life, INK.pink, 'arcade');
+        break;
+      case 'surge-warn':
+        sfx('alarm');
+        this.warn();
+        break;
+      case 'surge':
+        sfx('roar');
+        this.call(VIEW / 2, this.waveY + 10, STR.calls.surge, INK.aqua, 'arcade', 1100);
+        this.view.cam.shake(SURGE.warn * 300, 0.004);
+        break;
+      case 'surge-end':
+        this.warning?.destroy();
+        this.warning = undefined;
+        break;
+      case 'board':
+        this.hide(h.thing);
+        break;
+      case 'surf':
+        sfx('checkpoint');
+        this.call(run.x, run.y - 40, STR.calls.surf, INK.yellow, 'arcade', 1200);
+        break;
+      case 'surf-end':
+        sfx('land');
+        this.puff(run.x, run.y);
+        break;
+      case 'whistle':
+        sfx('horn');
+        this.call(run.x, run.y - 52, STR.calls.whistle, INK.white, 'arcade');
+        break;
+      case 'thrown':
+        sfx('swing');
+        break;
       case 'wake':
         sfx('hibiscus');
         this.wake(h.thing);
@@ -287,6 +369,8 @@ export class GameScene extends Phaser.Scene {
       case 'caught':
         sfx('splash');
         this.lives -= 1;
+        this.warning?.destroy();
+        this.warning = undefined;
         this.heroShadow.setVisible(false);
         this.float(this.hero, run.x);
         this.banner(STR.game.caught);
@@ -295,6 +379,8 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'safe':
         sfx('clear');
+        this.warning?.destroy();
+        this.warning = undefined;
         this.water.break();
         this.endFrom = { x: run.x, y: run.y };
         for (const b of this.behind.values()) {
@@ -327,10 +413,20 @@ export class GameScene extends Phaser.Scene {
         return { thing, main: at(thing.sprite, thing.y + 2), shadow: this.add.image(thing.x + 8, thing.y + 3, 'things', 'shadow-big') };
       case 'crate':
         return { thing, main: at(`crate-${thing.colour}`, thing.y + 9), shadow: this.add.image(thing.x, thing.y + 8, 'things', 'shadow-big').setScale(0.7, 0.8) };
+      case 'board':
+        return { thing, main: at('board', thing.y + 14), shadow: this.add.image(thing.x + 2, thing.y + 13, 'things', 'shadow').setScale(0.9, 1.6) };
       case 'person':
+        if (thing.who === DOG) return { thing, main: at('caramelo-0', thing.y + 2), shadow: this.add.image(thing.x, thing.y + 1, 'things', 'shadow') };
         return { thing, main: this.add.image(thing.x, thing.y, 'people', `${thing.who}-${thing.doing}`).setOrigin(0.5, FEET) };
-      case 'mover':
-        return { thing, main: this.add.sprite(thing.x, thing.y + thing.ry, 'things', `${thing.sprite}-0`).setOrigin(0.5, 1), shadow: this.add.image(thing.x, thing.y + 3, 'things', 'shadow').setScale(0.8) };
+      case 'mover': {
+        const frame = (thing.frames ?? 2) > 1 ? `${thing.sprite}-0` : thing.sprite;
+        const wide = thing.rx > 12;
+        const shadow = this.add.image(thing.x, thing.y + thing.ry, 'things', wide ? 'shadow-big' : 'shadow').setScale(wide ? thing.rx / 20 : thing.rx / 9, 1);
+        return { thing, main: this.add.sprite(thing.x, thing.y + thing.ry, 'things', frame).setOrigin(0.5, 1), shadow };
+      }
+      case 'thrown':
+        // It is in the wave until the wave throws it.
+        return { thing, main: at(thing.sprite, thing.y).setVisible(false), shadow: this.add.image(thing.x, thing.y, 'things', 'shadow-big').setVisible(false) };
       case 'prop': {
         const main = at(thing.sprite, thing.y);
         if (!thing.tall) return { thing, main };
@@ -341,6 +437,47 @@ export class GameScene extends Phaser.Scene {
       default:
         return undefined;
     }
+  }
+
+  /**
+   * The houses of the alleys. They are painted on the ground's picture; each is shown again here,
+   * cut out of it, to stand over the water and in front of whoever is further up the level.
+   */
+  private houses(): void {
+    for (const h of housesOf(this.level)) {
+      const foot = h.y + h.h;
+      this.add.image(0, 0, `level-${this.level.n}`).setOrigin(0, 0).setCrop(h.x, h.y, h.w, h.h).setDepth(DEPTH.over + foot);
+      const foam = this.add.image(h.x, foot, 'things', 'foam').setOrigin(0, 1).setCrop(0, 0, h.w, 3).setVisible(false);
+      this.walls.push({ foot, foam });
+    }
+  }
+
+  /** Rain, and the night with the beam of the lighthouse going over it. */
+  private weather(): void {
+    this.rain = undefined;
+    this.beam = undefined;
+    this.night = undefined;
+    if (this.level.rain) this.rain = this.add.tileSprite(0, 0, VIEW, VIEW, 'rain').setOrigin(0, 0).setDepth(DEPTH.calls - 20);
+    if (this.level.hour === 'night') {
+      this.night = this.add.rectangle(0, 0, VIEW, VIEW, 0x060a30, 0.22).setOrigin(0, 0).setDepth(DEPTH.calls - 21);
+      this.beam = this.add.image(VIEW / 2, 0, 'beam').setOrigin(0.5, 0).setDepth(DEPTH.calls - 20).setBlendMode(Phaser.BlendModes.ADD).setScale(1, 1.9);
+    }
+  }
+
+  /** A big wave is on its way: a line across the top of the view that blinks until it has come and gone. */
+  private warn(): void {
+    this.warning?.destroy();
+    const w = new Layer(this, DEPTH.ui - 1);
+    w.add(this.add.rectangle(0, 20, VIEW, 16, 0x7a1020, 0.84).setOrigin(0, 0));
+    w.text(VIEW / 2, 24, STR.game.surge, INK.yellow);
+    this.warning = w;
+  }
+
+  /** After the count: the next level with what he has, or the end of the game after the last. */
+  private onward(): void {
+    const next = this.level.n + 1;
+    if (next <= LEVELS.length) this.scene.start('Game', { level: next, lives: this.lives, score: this.run.score } satisfies GameData);
+    else this.scene.start('Title');
   }
 
   private hide(i: number): void {
@@ -359,8 +496,10 @@ export class GameScene extends Phaser.Scene {
     const { who, x, y } = s.thing;
     this.hide(i);
     const shadow = this.add.image(x, y, 'things', 'shadow');
-    const sprite = this.add.sprite(x, y, 'people', `${who}-run-0`).setOrigin(0.5, FEET);
-    this.behind.set(i, { who, sprite, shadow, fromX: x, fromY: y, blend: 1, x, y });
+    const sprite = who === DOG ? this.add.sprite(x, y, 'things', 'caramelo-0').setOrigin(0.5, 1) : this.add.sprite(x, y, 'people', `${who}-run-0`).setOrigin(0.5, FEET);
+    sprite.setTint(this.light);
+    if (who === DOG) sfx('bark');
+    this.behind.set(i, { who, sprite, shadow, wasX: x, fromX: x, fromY: y, blend: 1, x, y });
     this.call(x, y - 34, STR.calls.wake, INK.pink, 'arcade');
   }
 
@@ -397,11 +536,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** A crate opened by landing on it: planks every way, and what was inside. */
-  private burst(x: number, y: number, blue: boolean): void {
+  private burst(x: number, y: number, colour: 'wood' | 'blue' | 'red' | 'heart'): void {
+    const blue = colour !== 'wood';
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * Math.PI * 2 + 0.4;
       const bit = this.add.image(x, y - 8, 'things', 'plank').setDepth(DEPTH.calls - 2).setRotation(a);
-      if (blue) bit.setTint(0x6aa8ff);
+      if (colour !== 'wood') bit.setTint(colour === 'blue' ? 0x6aa8ff : 0xff7a6a);
       this.tweens.add({ targets: bit, x: x + Math.cos(a) * 26, y: y - 8 + Math.sin(a) * 16 - 8, rotation: a + 3, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: () => bit.destroy() });
     }
     for (let k = 0; k < (blue ? 0 : 3); k++) {
@@ -428,11 +568,12 @@ export class GameScene extends Phaser.Scene {
     card.text(VIEW / 2, 40, fill(STR.levels.where, { place: STR.levels.places[level.place], hour: STR.levels.hours[level.hour] }), INK.white, 'tiny');
     card.add(this.add.rectangle(34, 54, 172, 1, 0x8a7ad8, 0.7).setOrigin(0, 0));
     card.text(36, 62, STR.card.fresh, INK.pink, 'tiny', 0);
-    card.chip(36, 76, 'left');
-    card.chip(46, 76, 'right');
-    card.text(60, 76, STR.card.moves.steer, INK.white, 'tiny', 0);
-    card.chip(36, 90, 'jump');
-    card.text(60, 90, STR.card.moves.hop, INK.white, 'tiny', 0);
+    level.teaches.slice(0, 2).forEach((lesson, row) => {
+      const y = 76 + row * 14;
+      const presses = PRESSES[lesson];
+      presses.forEach((intent, k) => card.chip(36 + k * 9, y, intent));
+      card.text(presses.length > 0 ? 40 + presses.length * 9 : 36, y, STR.card.moves[lesson], INK.white, 'tiny', 0);
+    });
     card.add(this.add.rectangle(34, 104, 172, 1, 0x8a7ad8, 0.7).setOrigin(0, 0));
     const everybody = peopleIn(level);
     const asks = level.flowers.map((n) => (n === 0 ? STR.card.finish : n === everybody ? fill(STR.card.everybody, { n }) : n === 1 ? STR.card.person : fill(STR.card.people, { n })));
@@ -544,7 +685,10 @@ export class GameScene extends Phaser.Scene {
       let frame = frameOfHim(run, close);
       if (this.stage === 'card') frame = `idle-${Math.floor(time / 180) % 4}`;
       else if (ended) frame = walk < 1 ? `run-${Math.floor(time / 70) % 8}` : `celebrate-${Math.floor(time / 110) % 6}`;
-      this.hero.setFrame(frame).setPosition(Math.round(heroX), Math.round(heroY - run.z)).setDepth(DEPTH.over + heroY);
+      const surfing = this.stage === 'run' && run.surf > 0;
+      const lift = surfing ? 5 + Math.round(Math.sin(time / 130) * 1.5) : 0;
+      this.board?.setVisible(surfing).setPosition(Math.round(heroX), Math.round(heroY - lift + 3)).setDepth(DEPTH.over + heroY - 0.2);
+      this.hero.setFrame(frame).setPosition(Math.round(heroX), Math.round(heroY - run.z - lift)).setDepth(DEPTH.over + heroY);
       this.heroShadow.setPosition(Math.round(heroX), Math.round(heroY)).setDepth(DEPTH.over + heroY - 0.5).setScale(Math.max(0.5, 1 - run.z / 60));
     }
 
@@ -555,13 +699,15 @@ export class GameScene extends Phaser.Scene {
       const at = follower(run, k);
       let x = at.x;
       let y = at.y;
-      let frame = frameOfFollower(b.who, at, run.t, k);
+      const dog = b.who === DOG;
+      let frame = dog ? `caramelo-${(Math.floor(time / 90) + k) % 4}` : frameOfFollower(b.who, at, run.t, k);
       if (ended) {
         const side = k % 2 === 0 ? -1 : 1;
         const spot = { x: VIEW / 2 + side * (26 + Math.floor(k / 2) * 22), y: level.finish + 56 - Math.floor(k / 2) * 4 };
         x = b.fromX + (spot.x - b.fromX) * ease;
         y = b.fromY + (spot.y - b.fromY) * ease;
-        frame = walk < 1 ? `${b.who}-run-${(Math.floor(time / 70) + k * 3) % 8}` : `${b.who}-cheer-${(Math.floor(time / 110) + k * 2) % 6}`;
+        if (!dog) frame = walk < 1 ? `${b.who}-run-${(Math.floor(time / 70) + k * 3) % 8}` : `${b.who}-cheer-${(Math.floor(time / 110) + k * 2) % 6}`;
+        else if (walk >= 1) frame = `caramelo-${Math.floor(time / 260) % 2}`;
       } else {
         // Whoever has just got up runs in from where they were.
         b.blend = Math.max(0, b.blend - STEP * 3);
@@ -570,7 +716,9 @@ export class GameScene extends Phaser.Scene {
         b.x = x;
         b.y = y;
       }
-      b.sprite.setFrame(frame).setPosition(Math.round(x), Math.round(y - (ended ? 0 : at.z))).setDepth(DEPTH.over + y);
+      if (dog && Math.abs(x - b.wasX) > 0.4) b.sprite.setFlipX(x < b.wasX);
+      b.wasX = x;
+      b.sprite.setFrame(frame).setPosition(Math.round(x), Math.round(y - (ended ? 0 : at.z) + (dog ? 2 : 0))).setDepth(DEPTH.over + y);
       b.shadow.setPosition(Math.round(x), Math.round(y)).setDepth(DEPTH.over + y - 0.5);
     });
 
@@ -592,14 +740,30 @@ export class GameScene extends Phaser.Scene {
       let x = t.x;
       if (t.kind === 'mover') {
         x = run.moverX[i] ?? t.x;
-        (s.main as Phaser.GameObjects.Sprite).setFrame(`${t.sprite}-${Math.floor(time / 140) % 2}`);
+        const frames = t.frames ?? 2;
+        if (frames > 1) (s.main as Phaser.GameObjects.Sprite).setFrame(`${t.sprite}-${Math.floor(time / 140) % frames}`);
+        // The pictures face right: whatever goes left is turned round.
+        if (s.was !== undefined && Math.abs(x - s.was) > 0.01 && Math.abs(x - s.was) < 40) s.main.setFlipX(x < s.was);
+        s.was = x;
         s.main.x = Math.round(x);
         if (s.shadow) s.shadow.x = Math.round(x);
+      } else if (t.kind === 'thrown') {
+        const y = run.thrownY[i] ?? Number.NaN;
+        if (run.gone[i]) {
+          this.hide(i);
+          return;
+        }
+        if (Number.isNaN(y)) return;
+        s.main.setVisible(true).setPosition(t.x, Math.round(y + t.ry)).setDepth(DEPTH.over + y);
+        s.main.setRotation(Math.sin(time / 90 + i) * 0.18);
+        s.shadow?.setVisible(true).setPosition(t.x, Math.round(y + t.ry)).setDepth(DEPTH.over + y - 0.5);
+        return;
       } else if (t.kind === 'pao') {
         s.main.y = t.y + 4 + Math.round(Math.sin(time / 240 + t.y / 9) * 1.5) - 2;
       } else if (t.kind === 'person' && wet) {
         // Nobody is left behind: whoever he did not wake is picked up by the water.
-        const sprite = this.add.image(t.x, t.y, 'people', `${t.who}-cheer-0`).setOrigin(0.5, FEET);
+        const sprite = t.who === DOG ? this.add.image(t.x, t.y, 'things', 'caramelo-0').setOrigin(0.5, 1) : this.add.image(t.x, t.y, 'people', `${t.who}-cheer-0`).setOrigin(0.5, FEET);
+        sprite.setTint(this.light);
         this.hide(i);
         this.float(sprite, t.x);
         return;
@@ -608,6 +772,13 @@ export class GameScene extends Phaser.Scene {
       s.shadow?.setDepth(band + t.y - 0.5).setVisible(!wet);
       s.foam?.setDepth(DEPTH.over + t.y + 0.5).setVisible(wet);
     });
+
+    for (const w of this.walls) w.foam.setDepth(DEPTH.over + w.foot + 0.5).setVisible(this.waveY > w.foot);
+    this.rain?.setPosition(0, camTop).setTilePosition(Math.round(time / 22), Math.round(-time / 3));
+    this.night?.setPosition(0, camTop);
+    this.beam?.setPosition(VIEW / 2, camTop + VIEW + 30).setRotation(Math.PI + Math.sin(time / 1700) * 0.7);
+    this.warning?.follow(0, camTop);
+    this.warning?.setVisible(Math.floor(time / 160) % 2 === 0);
 
     if (this.blink) this.blink.setVisible((this.stage !== 'tally' || this.since > 3.4) && Math.floor(time / 450) % 2 === 0);
     this.ui.follow(0, camTop);

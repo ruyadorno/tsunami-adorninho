@@ -185,7 +185,43 @@ export function flowersFor(level: Level, people: number): number {
   return level.flowers.filter((need) => people >= need).length;
 }
 
-/** What each hibiscus of a level with this many people asks for: getting there, most of them, all of them. */
+/** What each hibiscus of a level with this many people asks for: getting there, half of them, all of them. */
 export function flowersOf(people: number): [number, number, number] {
-  return [0, Math.max(1, Math.ceil(people * 0.6)), people];
+  return [0, Math.max(1, Math.ceil(people / 2)), people];
+}
+
+/** A house beside an alley: what it covers of the strip, and which of the wall colours it has. */
+export interface House {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  k: number;
+}
+
+/**
+ * The houses of a level: whatever of an alley is not a way is built on, a house every sixty
+ * pixels or so. The painter and the scene both ask here, so that a wall is where the rules say.
+ */
+export function housesOf(level: Level): House[] {
+  const houses: House[] = [];
+  (level.alleys ?? []).forEach((alley, a) => {
+    const walls: Array<[number, number]> = [];
+    let x = 0;
+    for (const [left, right] of alley.ways) {
+      if (left > x) walls.push([x, left]);
+      x = right;
+    }
+    if (x < 240) walls.push([x, 240]);
+    walls.forEach(([x0, x1], side) => {
+      const deep = alley.to - alley.from;
+      const n = Math.max(1, Math.round(deep / 64));
+      for (let i = 0; i < n; i++) {
+        const y0 = alley.from + Math.round((deep * i) / n);
+        const y1 = alley.from + Math.round((deep * (i + 1)) / n);
+        houses.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, k: a * 5 + side * 3 + i });
+      }
+    });
+  });
+  return houses;
 }
