@@ -1,0 +1,148 @@
+"""Adorninho's moves for the tsunami game, as poses for topdown.py.
+
+He runs toward the viewer with the wave behind him, so the run is built to read from the
+front: elbows out, knees high, the shoulders twisting against the hips. A turn is the same
+run with a heading and a lean, and the arm on the outside of the turn thrown out for balance.
+"""
+import math
+
+import anims
+
+# Steering states, from hard left to hard right (the viewer's left and right): heading, lean.
+STEER = [(-44, -16), (-23, -8), (0, 0), (23, 8), (44, 16)]
+
+
+def _arm(s, side, lift=0.0):
+    """One arm of the front run. s is -1 (pulled back) to 1 (punched forward)."""
+    f, b = max(s, 0.0), max(-s, 0.0)
+    elbow = (1.2 * s - 0.5, 18.4 + 1.2 * b + lift * 3.0, (8.8 + lift * 3.4) * side)
+    hand = (2.2 + 5.2 * f - 3.6 * b, 16.6 + 4.6 * f + 0.6 * b + lift * 7.0, (7.6 - 1.6 * f + lift * 7.0) * side)
+    return [(0.2, 23.0, 5.9 * side), elbow, hand]
+
+
+def run(i, steer=2, face='smile'):
+    """Eight frames of the run toward the viewer, in one of the five steering states."""
+    heading, lean = STEER[steer]
+    c = math.cos(2 * math.pi * i / 8)
+    turn = (steer - 2) / 2.0            # -1 hard left .. 1 hard right
+    p = dict(pitch=10.0, head_tilt=-0.04, root=(0, 13.4 + anims.BOB[i % 4] * 1.3), stance=3.7,
+             near_foot=anims.stride(i, 0.95, 1.25), far_foot=anims.stride(i + 4, 0.95, 1.25),
+             # near is his right side, which the viewer sees on the left
+             near_arm=_arm(-c, 1, lift=max(turn, 0.0) * 0.9), far_arm=_arm(c, -1, lift=max(-turn, 0.0) * 0.9),
+             heading=heading + 7.0 * c, look=-7.0 * c - turn * 14.0, lean=lean + 2.0 * math.sin(2 * math.pi * i / 8),
+             face=face)
+    return p
+
+
+def panic(i):
+    """The wave is at his heels: arms in the air, eyes wide, glancing back."""
+    c = math.cos(2 * math.pi * i / 8)
+    up = lambda side, k: [(0.2, 23.0, 5.9 * side), (0.5, 26.5 + k, 10.8 * side), (2.0 + k, 32.0 + 2 * k, (11.5 + k) * side)]
+    return dict(pitch=14.0, head_tilt=0.06, root=(0, 13.4 + anims.BOB[i % 4] * 1.5), stance=3.8,
+                near_foot=anims.stride(i, 1.05, 1.35), far_foot=anims.stride(i + 4, 1.05, 1.35),
+                near_arm=up(1, c), far_arm=up(-1, -c), heading=8.0 * c, look=(28.0 if i < 4 else -6.0) - 8.0 * c,
+                lean=3.0 * c, face='panic')
+
+
+def _wide(elbow, hand):
+    """Both arms the same, out to the sides: points for the near arm, mirrored for the far one."""
+    near = [(0.2, 23.0, 5.9), elbow, hand]
+    far = [(x, y, -z) for x, y, z in near]
+    return dict(near_arm=near, far_arm=far)
+
+
+def _tuck(sg):
+    return [(0, 13.5, 3.2 * sg), (4.5, 11.6, 6.6 * sg), (0.5, 8.0, 6.0 * sg), (4.0, 6.4, 6.8 * sg)]
+
+
+JUMP = [
+    # the crouch: arms thrown back and down
+    dict(pitch=15, root=(0, 10.4), stance=4.2, near_foot=(0.6, 2.4, 0), far_foot=(0.6, 2.4, 0), face='grit', **_wide((-3.0, 19.0, 9.6), (-5.5, 15.4, 11.2))),
+    # off the ground: stretched out, arms in a V
+    dict(pitch=2, root=(0, 14.4), stance=3.4, head_tilt=0.08, near_foot=(-0.5, 3.0, -62), far_foot=(0.6, 3.8, -50), **_wide((1.0, 27.0, 10.6), (2.4, 32.6, 12.6))),
+    # the top: knees up and out, arms wide
+    dict(pitch=-2, root=(0, 13.5), head_tilt=0.10, near_foot=_tuck(1), far_foot=_tuck(-1), face='grin', **_wide((0.5, 23.6, 12.0), (1.6, 25.6, 17.0))),
+    # coming down: legs reaching for the sand, arms left behind in the air
+    dict(pitch=-4, root=(0, 13.5), stance=3.8, head_tilt=-0.06, near_foot=(1.5, 3.4, -30), far_foot=(-1.5, 4.8, -56), **_wide((0.0, 27.6, 10.0), (-1.0, 33.0, 11.6))),
+    # the landing, and up out of it
+    dict(pitch=22, head_pitch=8, root=(-1.0, 9.8), stance=4.4, near_foot=(3.0, 2.4, 0), far_foot=(-1.5, 2.4, 0), **_wide((1.0, 19.4, 11.0), (3.0, 16.4, 14.0))),
+    dict(pitch=14, head_pitch=6, root=(-0.5, 11.9), stance=4.0, near_foot=(2.6, 2.4, 0), far_foot=(-1.8, 2.4, 0), **_wide((0.6, 19.0, 9.6), (2.6, 15.6, 10.6))),
+]
+
+
+def jump(i):
+    return dict(JUMP[i])
+
+
+def hit(i):
+    p = dict(anims.HIT[i])
+    p.update(stance=4.0, lean=[-10, 6][i])
+    return p
+
+
+def surf(i):
+    """On a board: side on, knees bent, arms out, looking where the wave takes him."""
+    k = [0.0, 0.6][i]
+    return dict(heading=72, look=-52, lean=[-6, 4][i], pitch=14, root=(0, 10.6 + k), stance=3.0, face='smile',
+                near_foot=(6.5, 2.4, 0), far_foot=(-6.0, 2.4, 0),
+                near_arm=[(0.2, 23, 5.9), (4.5, 22.0 + k, 9.5), (9.5, 23.5 + k, 10.5)],
+                far_arm=[(0.2, 23, -5.9), (-4.0, 21.5 - k, -9.0), (-9.0, 22.5 - k, -9.5)])
+
+
+def celebrate(i):
+    p = dict(anims.celebrate(i))
+    p.pop('body_yaw'); p.pop('head_yaw')
+    return p
+
+
+def idle(i):
+    p = dict(anims.idle(i))
+    p.pop('body_yaw'); p.pop('head_yaw')
+    return p
+
+
+def facing(k):
+    """One frame of the run in each of eight directions, for menus and for wherever he is steered freely."""
+    p = dict(anims.run(2 if k % 2 else 0))
+    p.update(heading=k * 45, look=0, stance=3.4)
+    return p
+
+
+# name -> (frames, pose function)
+ANIMS = {
+    'run-ll': (8, lambda i: run(i, 0)),
+    'run-l': (8, lambda i: run(i, 1)),
+    'run': (8, lambda i: run(i, 2)),
+    'run-r': (8, lambda i: run(i, 3)),
+    'run-rr': (8, lambda i: run(i, 4)),
+    'panic': (8, panic),
+    'jump': (6, jump),
+    'hit': (2, hit),
+    'surf': (2, surf),
+    'celebrate': (6, celebrate),
+    'idle': (4, idle),
+    'facing': (8, facing),
+}
+
+# The people of the beach: the same build in other colours (see `mats` in adorninho.py).
+SKIN_DARK = ['#3a1c14', '#5e3020', '#8a4c30', '#b06a44', '#cc8a5c', '#e6ac80']
+SKIN_TAN = ['#7a3e2a', '#a85e3c', '#cc8454', '#e6a674', '#f6c698', '#ffe2bc']
+PEOPLE = {
+    # a swimmer in yellow trunks: the shirt is his own skin
+    'banhista': dict(hair='curly', mats=dict(skin=SKIN_DARK, aloha=SKIN_DARK[1:], tee=SKIN_DARK[2:], flower=SKIN_DARK[2:],
+                                               shorts=['#8a5a00', '#c48a00', '#f0b810', '#ffd84a', '#fff09a'], blush=['#a0583c', '#b06a44'],
+                                               bead=SKIN_DARK[1:4])),
+    # a tourist: green shirt, pale, slick hair
+    'turista': dict(hair='slick', mats=dict(aloha=['#0e4a3a', '#147a56', '#1fa870', '#4ad08e', '#96f0b8'], flower=['#e8e8f0', '#ffffff', '#ffffff', '#ffffff'],
+                                             shorts=['#5a4a3a', '#8a745a', '#b89c78', '#dcc49c', '#f4e4c4'], hair=['#3a1c08', '#5a2e10', '#7a4418', '#a05e24', '#c88038', '#f0b060'])),
+    # a girl in a pink top
+    'menina': dict(mats=dict(skin=SKIN_TAN, aloha=['#8a1456', '#c02078', '#e8409a', '#ff78bc', '#ffb4dc'], flower=['#ffe060', '#fff0a0', '#ffffff', '#ffffff'],
+                              tee=['#8a1456', '#c02078', '#e8409a', '#ff78bc'], shorts=['#2a1a5a', '#44308a', '#6a50c0', '#9a80e8', '#c8b4ff'],
+                              hair=['#1c0c04', '#341808', '#52280e', '#723c18', '#986028', '#c89048'], blush=['#e88a70', '#f09a84'])),
+}
+
+
+def person(who, i):
+    p = run(i, 2, face='panic' if who == 'turista' else 'smile')
+    p.update(PEOPLE[who])
+    return p
