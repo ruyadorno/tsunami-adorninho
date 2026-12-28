@@ -7,6 +7,7 @@ The pictures the game itself loads, into public/assets.
 - sprites/people.png, .json      the people of the line: running, copying a jump and a flip, cheering, and as he finds them
 - sprites/things.png, .json      what stands on a level. The beach's furniture is the Escape game's, as a stand-in
 - sprites/wave.png               the wave, eight frames one under the other with a gap of two rows, see-through where the ground shows
+- sprites/wash.png               the wave breaking at the end of a level, and the low water that goes on from there
 - scenery/sea.png                the water behind the wave's crest, a tile
 - scenery/level-1.png            the ground of level 1, the whole strip
 - scenery/title-logo*.png        the title, lettered once for each language
@@ -116,7 +117,8 @@ def foam(w):
 def things():
     got = {name: prop(name) for name in ('parasol-red', 'parasol-blue', 'parasol-yellow', 'parasol-pink', 'castle-big', 'chair-green', 'lounger', 'isopor',
                                          'kiosk-coco', 'coqueiro', 'table-yellow', 'posto', 'crab-0', 'crab-1', 'colchao')}
-    got['flag-pair'] = atlas('objects')['flag-pair']
+    # The flag of Brazil on its pole: the Escape game's pair of flags without the second one.
+    got['flag'] = atlas('objects')['flag-pair'].crop((0, 0, 25, 94))
     got['crate-wood'] = crate('wood')
     got['crate-blue'] = crate('blue')
     got['pao'] = pickup('pao')
@@ -156,6 +158,45 @@ def wave_frames(n=8, h=112, gap=2):
         colour = np.where(alpha[..., None] > 0.01, black / np.maximum(alpha[..., None], 0.01), 0)
         rgba = np.dstack([np.clip(colour, 0, 255), alpha * 255]).astype(np.uint8)
         sheet.alpha_composite(Image.fromarray(rgba, 'RGBA'), (0, k * (h + gap)))
+    return sheet
+
+
+def alpha_of(paint, h):
+    """What `paint` draws over nothing, as a picture with the ground showing through where it should (see wave_frames)."""
+    on = []
+    for base in (255.0, 0.0):
+        a = np.full((h, V, 3), base)
+        paint(a)
+        on.append(np.clip(a, 0, 255))
+    white, black = on
+    alpha = np.clip(1 - (white - black).mean(axis=2) / 255.0, 0, 1)
+    colour = np.where(alpha[..., None] > 0.01, black / np.maximum(alpha[..., None], 0.01), 0)
+    return Image.fromarray(np.dstack([np.clip(colour, 0, 255), alpha * 255]).astype(np.uint8), 'RGBA')
+
+
+def wash_frames(h=112, gap=2, full=76, low=26, loop=8):
+    """
+    The wave breaking as it reaches high ground, and what is left of it: five frames in which the
+    wall of water comes down, then eight of a low roll of white water with its thin sheet in front,
+    which is all that goes on toward the deck. The front of the water is on the same row in every
+    frame, as in wave.png, and the sea is painted behind each lower crest.
+    """
+    c = {k: rgb(v) for k, v in SEA.items()}
+    heights = [64, 52, 42, 33, 28] + [low] * loop
+    sheet = Image.new('RGBA', (V, (h + gap) * len(heights) - gap), (0, 0, 0, 0))
+    for k, height in enumerate(heights):
+        top = int(round(0.78 * (full - height)))
+        t = 2 * math.pi * (k - 5) / loop if k >= 5 else 0.7 * k
+
+        def paint(a, top=top, height=height, t=t):
+            for y in range(top + 12):
+                for x in range(V):
+                    a[y, x] = c['deep'] if (y + int(2 * math.sin(x / 9.0))) % 5 else c['dark']
+                    if (x * 7 + y * 13) % 97 == 0:
+                        a[y, x] = c['lip']
+            wave(a, top, height, t, seed=1, ground='stone')
+
+        sheet.alpha_composite(alpha_of(paint, h), (0, k * (h + gap)))
     return sheet
 
 
@@ -211,6 +252,7 @@ if __name__ == '__main__':
         save_atlas(*things(), 'things')
     if 'wave' in want:
         save(wave_frames(), 'sprites', 'wave.png')
+        save(wash_frames(), 'sprites', 'wash.png')
         save(sea(), 'scenery', 'sea.png')
     if 'ground' in want:
         save(level_1(), 'scenery', 'level-1.png')

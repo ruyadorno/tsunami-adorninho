@@ -17,6 +17,12 @@ export const LEVEL_1: Level = {
   gap: 16,
   wave: 54,
   flowers: [0, 1, 2],
+  teaches: ['steer', 'hop'],
+  ground: [
+    { ground: 'sand', from: 0, to: 1190 },
+    { ground: 'promenade', from: 1190, to: 1300 },
+    { ground: 'deck', from: 1300, to: 1440 },
+  ],
   things: [
     ...pao([120, 214], [120, 232], [120, 250], [116, 268], [108, 284]),
     { kind: 'parasol', sprite: 'parasol-red', x: 60, y: 350 },
@@ -39,7 +45,7 @@ export const LEVEL_1: Level = {
     { kind: 'tall', sprite: 'kiosk-coco', x: 56, y: 1262, rx: 40, ry: 8 },
     { kind: 'low', sprite: 'table-yellow', x: 150, y: 1270, rx: 14, ry: 4, h: 10 },
     { kind: 'tall', sprite: 'coqueiro', x: 208, y: 1280, rx: 4, ry: 3 },
-    { kind: 'prop', sprite: 'flag-pair', x: 30, y: 1362, tall: true },
+    { kind: 'prop', sprite: 'flag', x: 24, y: 1362, tall: true },
     { kind: 'prop', sprite: 'posto', x: 204, y: 1372, tall: true },
   ],
 };

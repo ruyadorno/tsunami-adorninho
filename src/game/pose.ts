@@ -42,7 +42,8 @@ export function frameOfHim(run: Run, scared = false): string {
     case 'stumble':
       return `hit-${run.left > 0.3 ? 0 : 1}`;
     case 'spin':
-      return `spin-${side}-${upTo(8, 1 - run.left / SPIN.time)}`;
+      // He turns away from the side he slides to, as a dancer does: the pictures of each side are drawn turning into it, so they play backwards.
+      return `spin-${side}-${(8 - upTo(8, 1 - run.left / SPIN.time)) % 8}`;
     case 'air':
       if (run.flip > 0) return `flip-${upTo(8, run.flip)}`;
       if (run.leaping) return `leap-${side}-${run.vz > 0 ? 0 : 1}`;

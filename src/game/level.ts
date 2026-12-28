@@ -3,7 +3,9 @@
  * the water at its top (y = 0) to the SALVO deck at its bottom. Everything on it has a place
  * (x across, y down the level) and the rules only ever see these, never a picture.
  */
-export type Who = 'banhista' | 'turista' | 'menina';
+export const WHO = ['banhista', 'turista', 'menina', 'salvavidas', 'vendedor', 'vovo', 'pescador', 'surfista'] as const;
+/** Who can be woken. The lifeguard's whistle wakes everybody near, and the picolé vendor pays double at the end. */
+export type Who = (typeof WHO)[number] | 'caramelo';
 
 /** Something that only gets points when he touches it. */
 export interface Pao {
@@ -12,7 +14,7 @@ export interface Pao {
   y: number;
 }
 
-/** Something low enough to hop: it trips whoever runs into it. `h` is how high a jump has to be over it. */
+/** Something low enough to jump: it trips whoever runs into it. `h` is how high a jump has to be over it. */
 export interface Low {
   kind: 'low';
   sprite: string;
@@ -41,25 +43,39 @@ export interface Parasol {
   y: number;
 }
 
-/** A crate: a wall on the ground, and broken open by whoever lands on it. */
+/**
+ * A crate: a wall on the ground, and broken open by whoever lands on it. Wood holds pão de
+ * queijo, blue the picolé that freezes the wave, red the breakwater that throws it back, and the
+ * one with a heart on it a life.
+ */
 export interface Crate {
   kind: 'crate';
-  colour: 'wood' | 'blue';
-  holds: 'pao' | 'freeze';
+  colour: 'wood' | 'blue' | 'red' | 'heart';
+  holds: 'pao' | 'freeze' | 'push' | 'life';
   x: number;
   y: number;
 }
 
-/** Somebody who has not noticed the wave. Passed close, they join the line. */
+/** A surfboard lying on the ground: whoever runs over it rides the wave for a while. */
+export interface Board {
+  kind: 'board';
+  x: number;
+  y: number;
+}
+
+/** Somebody who has not noticed the wave. Passed close, they join the line. `doing` names the picture they are found in. */
 export interface Person {
   kind: 'person';
   who: Who;
-  doing: 'sleep' | 'selfie' | 'idle';
+  doing: string;
   x: number;
   y: number;
 }
 
-/** Something that walks from side to side: it trips him, unless he is in the air or in a spin. */
+/**
+ * Something that goes from side to side: it trips him, unless he is above it or in a spin.
+ * A walker turns back at each end; with `loop` it drives one way and comes round again.
+ */
 export interface Mover {
   kind: 'mover';
   sprite: string;
@@ -67,6 +83,25 @@ export interface Mover {
   y: number;
   from: number;
   to: number;
+  speed: number;
+  rx: number;
+  ry: number;
+  h: number;
+  loop?: boolean;
+  /** How many pictures its walk has, when it has more than one. */
+  frames?: number;
+}
+
+/**
+ * Something the wave throws ahead of itself: it leaves the foam when he passes `at` and slides
+ * down the level faster than he runs, in a straight line.
+ */
+export interface Thrown {
+  kind: 'thrown';
+  sprite: string;
+  x: number;
+  /** Where he is when it is thrown. This is its `y` for everything that asks where a thing is. */
+  y: number;
   speed: number;
   rx: number;
   ry: number;
@@ -81,12 +116,42 @@ export interface Prop {
   y: number;
   /** True when it stands tall enough to stay in view once the water has gone by. */
   tall?: boolean;
+  /** True when it lies flat: everybody is drawn over it. */
+  flat?: boolean;
 }
 
-export type Thing = Pao | Low | Tall | Parasol | Crate | Person | Mover | Prop;
+export type Thing = Pao | Low | Tall | Parasol | Crate | Board | Person | Mover | Thrown | Prop;
 
 export type Place = 'seafront' | 'street' | 'village' | 'lighthouse';
 export type Hour = 'morning' | 'midday' | 'afternoon' | 'sunset' | 'night';
+/** What is underfoot. Only the painter of the level's picture needs to know. */
+export type Ground = 'sand' | 'promenade' | 'cyclelane' | 'road' | 'market' | 'pier' | 'cobble' | 'stairs' | 'grass' | 'deck';
+
+export interface Stretch {
+  ground: Ground;
+  from: number;
+  to: number;
+}
+
+/** The wave comes faster for a while once he passes `at`, and says so a moment before. */
+export interface Surge {
+  at: number;
+  /** Seconds. */
+  long: number;
+}
+
+/**
+ * A stretch between houses: he can only be in one of its ways, each a gap from `left` to `right`.
+ * Whoever arrives in front of a wall is turned into the nearest way, and trips.
+ */
+export interface Alley {
+  from: number;
+  to: number;
+  ways: ReadonlyArray<readonly [left: number, right: number]>;
+}
+
+/** What a level teaches on its start card. */
+export type Lesson = 'steer' | 'hop' | 'crate' | 'bounce' | 'spin' | 'flip' | 'leap' | 'surge' | 'wet' | 'board' | 'alley';
 
 export interface Level {
   n: number;
@@ -104,6 +169,13 @@ export interface Level {
   /** How many people each hibiscus asks for: one, two and three of them. */
   flowers: readonly [number, number, number];
   things: readonly Thing[];
+  ground: readonly Stretch[];
+  /** In the rain the ground is wet everywhere: turns go wide. */
+  rain?: boolean;
+  surges?: readonly Surge[];
+  alleys?: readonly Alley[];
+  /** What its start card shows as new, at most three. */
+  teaches: readonly Lesson[];
 }
 
 export const peopleIn = (level: Level): number => level.things.filter((t) => t.kind === 'person').length;
@@ -111,4 +183,9 @@ export const peopleIn = (level: Level): number => level.things.filter((t) => t.k
 /** The hibiscus a finished level gives for the people brought to its end. */
 export function flowersFor(level: Level, people: number): number {
   return level.flowers.filter((need) => people >= need).length;
+}
+
+/** What each hibiscus of a level with this many people asks for: getting there, most of them, all of them. */
+export function flowersOf(people: number): [number, number, number] {
+  return [0, Math.max(1, Math.ceil(people * 0.6)), people];
 }

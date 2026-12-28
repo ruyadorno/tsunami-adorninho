@@ -5,6 +5,9 @@ import { WAVE } from '../tuning';
 /** The wave's picture: eight frames, one under the other with two empty rows between them (tools/art/build_game.py). */
 export const WAVE_SHEET = { key: 'wave', w: VIEW, h: 112, gap: 2, frames: 8 } as const;
 
+/** The wave breaking, five frames, and the low water that is left of it, eight more: the same size and the same row for the front. */
+export const WASH_SHEET = { key: 'wash', w: VIEW, h: 112, gap: 2, breaking: 5, frames: 13 } as const;
+
 /** Above everything that lies on the ground, and under everything that stands in front of the water. */
 export const WATER_DEPTH = 4000;
 
@@ -17,14 +20,27 @@ export class Water {
   private readonly sea: Phaser.GameObjects.TileSprite;
   private readonly wave: Phaser.GameObjects.Sprite;
   private frozen = false;
+  private broken = false;
 
   constructor(scene: Phaser.Scene) {
     if (!scene.anims.exists('wave')) {
       scene.anims.create({ key: 'wave', frames: scene.anims.generateFrameNumbers(WAVE_SHEET.key, { start: 0, end: WAVE_SHEET.frames - 1 }), frameRate: 9, repeat: -1 });
     }
+    if (!scene.anims.exists('wave-break')) {
+      scene.anims.create({ key: 'wave-break', frames: scene.anims.generateFrameNumbers(WASH_SHEET.key, { start: 0, end: WASH_SHEET.breaking - 1 }), frameRate: 9 });
+      scene.anims.create({ key: 'wave-wash', frames: scene.anims.generateFrameNumbers(WASH_SHEET.key, { start: WASH_SHEET.breaking, end: WASH_SHEET.frames - 1 }), frameRate: 7, repeat: -1 });
+    }
     this.sea = scene.add.tileSprite(0, 0, VIEW, VIEW, 'sea').setOrigin(0, 0).setDepth(WATER_DEPTH);
     this.wave = scene.add.sprite(0, 0, WAVE_SHEET.key, 0).setOrigin(0, 0).setDepth(WATER_DEPTH + 1);
     this.wave.play('wave');
+  }
+
+  /** High ground: the wall of water comes down, and only a low roll of it goes on. */
+  break(): void {
+    if (this.broken) return;
+    this.broken = true;
+    this.wave.play('wave-break');
+    this.wave.chain('wave-wash');
   }
 
   /** Puts the foam on the line `waveY`, for a view whose top is at `camTop`. */

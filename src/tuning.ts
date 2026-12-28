@@ -108,10 +108,44 @@ export const WAVE = {
   front: 80,
 } as const;
 
-/** The line of people behind him. */
+/** A surge: for a while the wave comes faster than he runs, whatever the level's own pace is. */
+export const SURGE = {
+  speed: 84,
+  /** How long before it the alarm goes. */
+  warn: 1,
+} as const;
+
+/** Wet ground: the share of his grip that is left, so turns start late and end late. */
+export const WET = { grip: 0.42 } as const;
+
+/** The breakwater in a red crate throws the wave back this many metres. */
+export const PUSH = { metres: 9 } as const;
+
+/** The surfboard: for a while the wave carries him, nothing trips him, and it sets him down ahead of it. */
+export const SURF = {
+  time: 4.5,
+  speed: 92,
+  /** How far ahead of the foam he rides, in pixels. */
+  heels: 10,
+  /** The gap it leaves him with, in metres. */
+  after: 13,
+} as const;
+
+/** The lifeguard's whistle wakes everybody this far up and down the level from him. */
+export const WHISTLE = { reach: 130 } as const;
+
+/** Between houses he keeps this far from the walls. */
+export const ALLEY = { edge: 7, shove: 210 } as const;
+
+/** With Caramelo in the line, pão de queijo this far from him is fetched. */
+export const FETCH = { reach: 17 } as const;
+
+/** The line of people behind him: two abreast, row after row. */
 export const LINE = {
-  /** Each follows the one in front this far behind in time. */
-  spacing: 0.42,
+  /** Each row follows the one in front this far behind in time. */
+  spacing: 0.32,
+  /** How far to each side of his path the two of a row run. */
+  aside: 8,
   /** How near he has to pass to wake somebody: across and along. */
   reach: { rx: 28, ry: 12 },
 } as const;

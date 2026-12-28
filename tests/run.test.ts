@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Level, Thing } from '../src/game/level';
-import { type Buttons, IDLE, begin, follower, gapOf, multiplier, step, tally } from '../src/game/run';
-import { FLIP, LEAP, LINE, PAYS, RUN, SPIN, STEP, WAVE } from '../src/tuning';
+import { type Buttons, IDLE, begin, follower, fork, gapOf, multiplier, step, tally } from '../src/game/run';
+import { FLIP, LEAP, LINE, PAYS, PUSH, RUN, SPIN, STEP, SURF, WAVE } from '../src/tuning';
 
 const level = (things: Thing[] = [], more: Partial<Level> = {}): Level => ({
   n: 0,
@@ -14,6 +14,8 @@ const level = (things: Thing[] = [], more: Partial<Level> = {}): Level => ({
   wave: 54,
   flowers: [0, 1, 2],
   things,
+  ground: [{ ground: 'sand', from: 0, to: 4000 }],
+  teaches: [],
   ...more,
 });
 
@@ -220,5 +222,148 @@ describe('the end of a level', () => {
     expect(t.people).toBe(PAYS.person);
     expect(t.lives).toBe(3 * PAYS.life);
     expect(t.total).toBe(t.people + t.wave + t.lives);
+  });
+});
+
+describe('what the later levels bring', () => {
+  const sleeper = (x: number, y: number, who: 'banhista' | 'salvavidas' | 'vendedor' | 'caramelo' = 'banhista'): Thing => ({ kind: 'person', who, doing: 'idle', x, y });
+
+  it('runs the line two abreast, so eight people are no longer than four', () => {
+    const run = begin(level([sleeper(130, 230), sleeper(130, 250), sleeper(130, 270), sleeper(130, 290)]));
+    wait(run, 4);
+    expect(run.line.length).toBe(4);
+    expect(follower(run, 0).y).toBe(follower(run, 1).y);
+    expect(follower(run, 0).x).toBeLessThan(follower(run, 1).x);
+    expect(run.y - follower(run, 3).y).toBeCloseTo(RUN.speed * LINE.spacing * 2, 0);
+  });
+
+  it('brings the wave closer in a surge, after saying so', () => {
+    const calm = begin(level());
+    const surged = begin(level([], { surges: [{ at: 320, long: 1.5 }] }));
+    const seen: string[] = [];
+    for (let i = 0; i < 60 * 5; i++) {
+      step(calm, IDLE);
+      step(surged, IDLE);
+      for (const h of surged.happened) seen.push(h.what);
+    }
+    expect(seen).toEqual(['surge-warn', 'surge', 'surge-end']);
+    expect(surged.stats.closest).toBeLessThan(calm.stats.closest - 5);
+  });
+
+  it('turns late on wet ground, and goes on turning after the button is let go', () => {
+    const dry = begin(level());
+    const wet = begin(level([], { rain: true }));
+    for (const run of [dry, wet]) wait(run, 0.1, hold({ right: true }));
+    expect(wet.vx).toBeLessThan(dry.vx * 0.6);
+    for (const run of [dry, wet]) {
+      wait(run, 0.3, hold({ right: true }));
+      wait(run, 0.3);
+    }
+    expect(wet.vx).toBeGreaterThan(0);
+    expect(dry.vx).toBe(0);
+  });
+
+  it('keeps him between the houses, and trips whoever arrives in front of a wall', () => {
+    const alley = { from: 260, to: 600, ways: [[90, 150]] as const };
+    const through = begin(level([], { alleys: [alley] }));
+    wait(through, 1.2);
+    wait(through, 3, hold({ right: true }));
+    expect(through.x).toBeLessThan(150);
+    expect(through.stats.stumbles).toBe(0);
+    const wall = begin(level([], { alleys: [alley], start: { x: 30, y: 200 } }));
+    wait(wall, 2);
+    expect(wall.stats.stumbles).toBe(1);
+    expect(wall.x).toBeGreaterThan(90);
+  });
+
+  it('takes the nearer way at a fork', () => {
+    const fork2 = { from: 260, to: 600, ways: [[20, 100], [140, 220]] as const };
+    const run = begin(level([], { alleys: [fork2], start: { x: 190, y: 200 } }));
+    wait(run, 1.2);
+    wait(run, 3, hold({ left: true }));
+    expect(run.x).toBeGreaterThan(140);
+  });
+
+  it('drives traffic one way and round again', () => {
+    const kombi: Thing = { kind: 'mover', sprite: 'kombi', x: -40, y: 900, from: -40, to: 280, speed: 100, rx: 22, ry: 6, h: 28, loop: true };
+    const run = begin(level([kombi]));
+    const seen: number[] = [];
+    for (let i = 0; i < 60 * 5; i++) {
+      step(run, IDLE);
+      seen.push(run.moverX[0]!);
+    }
+    expect(Math.max(...seen)).toBeGreaterThan(280);
+    // It never turns back: every step is forward, but for the one where it comes round.
+    expect(seen.filter((x, i) => i > 0 && x < seen[i - 1]!).length).toBe(1);
+  });
+
+  it('throws something from the wave that slides past him, and a spin lets it through', () => {
+    const cooler: Thing = { kind: 'thrown', sprite: 'isopor', x: 120, y: 260, speed: 130, rx: 9, ry: 6, h: 12 };
+    const hit = begin(level([cooler]));
+    wait(hit, 4);
+    expect(hit.stats.stumbles).toBe(1);
+    expect(hit.gone[0]).toBe(true);
+    const aside = begin(level([cooler]));
+    wait(aside, 1.2);
+    wait(aside, 0.5, hold({ left: true }));
+    wait(aside, 3);
+    expect(aside.stats.stumbles).toBe(0);
+  });
+
+  it('throws the wave back with the red crate, and gives a life with the heart', () => {
+    const at = 200 + RUN.speed * 0.5;
+    const run = begin(level([{ kind: 'crate', colour: 'red', holds: 'push', x: 120, y: at }, { kind: 'crate', colour: 'heart', holds: 'life', x: 120, y: at + RUN.speed * 1.6 }]));
+    const seen: string[] = [];
+    const play = (seconds: number, b: Buttons): void => {
+      for (let i = 0; i < Math.round(seconds / STEP); i++) {
+        step(run, b);
+        for (const h of run.happened) seen.push(h.what);
+      }
+    };
+    step(run, press('jump'));
+    const before = gapOf(run);
+    play(0.9, hold({ jump: true }));
+    expect(gapOf(run)).toBeGreaterThan(before + PUSH.metres / 2);
+    play(0.5, IDLE);
+    step(run, press('jump'));
+    play(0.9, hold({ jump: true }));
+    expect(seen).toContain('push');
+    expect(seen).toContain('life');
+  });
+
+  it('rides the wave on the surfboard: nothing trips him, and it sets him down ahead of it', () => {
+    const run = begin(level([{ kind: 'board', x: 120, y: 230 }, { kind: 'low', sprite: 'castle-big', x: 120, y: 330, rx: 14, ry: 4, h: 9 }, sleeper(130, 215)]));
+    wait(run, 1);
+    expect(run.surf).toBeGreaterThan(0);
+    expect(gapOf(run)).toBeLessThan(4);
+    wait(run, SURF.time);
+    expect(run.surf).toBe(0);
+    expect(run.stats.stumbles).toBe(0);
+    expect(run.line.length).toBe(1);
+    expect(gapOf(run)).toBeGreaterThan(SURF.after - 2);
+  });
+
+  it('wakes everybody near with the lifeguard, and counts the picolé vendor twice', () => {
+    const run = begin(level([sleeper(130, 260, 'salvavidas'), sleeper(30, 300), sleeper(220, 340, 'vendedor'), sleeper(30, 700)], { finish: 500 }));
+    wait(run, 6);
+    expect(run.mode).toBe('safe');
+    expect(run.line.length).toBe(3);
+    expect(tally(run, 0).people).toBe(4 * PAYS.person);
+  });
+
+  it('fetches pão de queijo near the line once Caramelo is in it', () => {
+    const run = begin(level([sleeper(130, 240, 'caramelo'), { kind: 'pao', x: 134, y: 300 }, { kind: 'pao', x: 150, y: 330 }]));
+    wait(run, 3);
+    expect(run.stats.pao).toBe(1);
+  });
+
+  it('can be played on from a copy without touching the original', () => {
+    const run = begin(level([sleeper(130, 240)]));
+    wait(run, 2);
+    const copy = fork(run);
+    wait(copy, 1, hold({ left: true }));
+    expect(run.x).toBe(120);
+    expect(copy.x).toBeLessThan(100);
+    expect(copy.line).toEqual(run.line);
   });
 });

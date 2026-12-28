@@ -74,6 +74,8 @@ const AFTER_CAUGHT = 2.2;
 /** How long the run to the middle of the deck takes, and how long after it the count comes up. */
 const TO_DECK = 0.9;
 const BEFORE_COUNT = 1.7;
+/** How far from the deck the last of the water stops. */
+const SHORT_OF_DECK = 16;
 
 /** A level: the run, what is around it, and the card and the count on either side of it. */
 export class GameScene extends Phaser.Scene {
@@ -193,15 +195,20 @@ export class GameScene extends Phaser.Scene {
     } else if (this.stage === 'over') {
       if (any && this.since > 0.6) this.scene.start('Title');
     } else if (this.stage === 'safe') {
-      // The water comes as far as the deck and no further.
-      this.waveY = Math.min(this.level.finish - 10, this.waveY + this.level.wave * dt);
+      this.ebb(dt);
       if (this.since > BEFORE_COUNT) this.startCount();
     } else if (this.stage === 'tally') {
-      this.waveY = Math.min(this.level.finish - 10, this.waveY + this.level.wave * dt);
+      this.ebb(dt);
       if (any && this.since > 3.4) this.scene.start('Title');
     }
 
     this.draw(time);
+  }
+
+  /** The wave has broken short of the high ground: what is left of it runs on, slower and slower, and stops just before the deck. */
+  private ebb(dt: number): void {
+    const stop = this.level.finish - SHORT_OF_DECK;
+    this.waveY += Math.max(0, stop - this.waveY) * Math.min(1, dt * 1.6);
   }
 
   private to(stage: Stage): void {
@@ -288,6 +295,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'safe':
         sfx('clear');
+        this.water.break();
         this.endFrom = { x: run.x, y: run.y };
         for (const b of this.behind.values()) {
           b.fromX = b.x;

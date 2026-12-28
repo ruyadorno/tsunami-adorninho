@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { DEBUG } from '../app';
 import { LEVELS } from '../levels';
 import { LANG } from '../strings';
-import { WAVE_SHEET } from '../views/water';
+import { WASH_SHEET, WAVE_SHEET } from '../views/water';
 
 /** Loads what every other scene needs, then hands over. */
 export class BootScene extends Phaser.Scene {
@@ -18,6 +18,7 @@ export class BootScene extends Phaser.Scene {
     this.load.atlas('people', 'sprites/people.png', 'sprites/people.json');
     this.load.atlas('things', 'sprites/things.png', 'sprites/things.json');
     this.load.spritesheet(WAVE_SHEET.key, 'sprites/wave.png', { frameWidth: WAVE_SHEET.w, frameHeight: WAVE_SHEET.h, spacing: WAVE_SHEET.gap });
+    this.load.spritesheet(WASH_SHEET.key, 'sprites/wash.png', { frameWidth: WASH_SHEET.w, frameHeight: WASH_SHEET.h, spacing: WASH_SHEET.gap });
     this.load.image('sea', 'scenery/sea.png');
     for (const level of LEVELS) this.load.image(`level-${level.n}`, `scenery/level-${level.n}.png`);
     // The title is lettered once for each language; English has the plain name.

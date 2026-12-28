@@ -1,6 +1,6 @@
-import { BOUNCE, CARVE, FLIP, HOP, LEAP, LINE, PAYS, RUN, SPIN, STEP, STUMBLE, WAVE } from '../tuning';
+import { ALLEY, BOUNCE, CARVE, FETCH, FLIP, HOP, LEAP, LINE, PAYS, PUSH, RUN, SPIN, STEP, STUMBLE, SURF, SURGE, WAVE, WET, WHISTLE } from '../tuning';
 import { VIEW } from '../config';
-import type { Level, Thing } from './level';
+import type { Alley, Level, Thing } from './level';
 
 /**
  * The rules of a run, with no picture in them: where he is, what he is doing, where the wave is,
@@ -31,13 +31,42 @@ export interface Trace {
   air: boolean;
 }
 
+export type Trick = 'flip' | 'leap' | 'bounce' | 'dodge' | 'crate';
+
 export type Happening =
-  | { what: 'hop' | 'land' | 'spin' | 'leap' | 'flip-start' | 'stumble' | 'freeze' | 'caught' | 'safe' }
-  | { what: 'trick'; trick: 'flip' | 'leap' | 'bounce' | 'dodge' | 'crate'; points: number; chain: number; x: number; y: number }
+  | { what: 'hop' | 'land' | 'spin' | 'leap' | 'flip-start' | 'stumble' | 'freeze' | 'push' | 'life' | 'caught' | 'safe' }
+  | { what: 'surge-warn' | 'surge' | 'surge-end' | 'surf' | 'surf-end' | 'whistle' }
+  | { what: 'trick'; trick: Trick; points: number; chain: number; x: number; y: number }
   | { what: 'pao'; thing: number; points: number }
-  | { what: 'crate'; thing: number }
+  | { what: 'crate' | 'board' | 'thrown'; thing: number }
   | { what: 'wake'; thing: number; side: -1 | 1 }
   | { what: 'lost'; who: number; x: number; y: number };
+
+/** What a run was like, for the stickers and for the count. */
+export interface Stats {
+  stumbles: number;
+  jumps: number;
+  flips: number;
+  spins: number;
+  leaps: number;
+  bounces: number;
+  dodges: number;
+  crates: number;
+  /** People the wave took from the line. */
+  lost: number;
+  /** The smallest gap there was, in metres. */
+  closest: number;
+  /** The longest chain of tricks. */
+  chain: number;
+  /** The most things one spin went through. */
+  spinThrough: number;
+  /** The longest line there was when a flip landed. */
+  flipLine: number;
+  /** Flips that went over something driving by. */
+  overTraffic: number;
+  surfs: number;
+  pao: number;
+}
 
 export interface Run {
   level: Level;
@@ -69,10 +98,18 @@ export interface Run {
   mercy: number;
   waveY: number;
   frozen: number;
-  /** Things that are gone: pão taken, crates opened, people woken. By index in `level.things`. */
+  /** How long the surge that is on has left. */
+  surge: number;
+  /** The surges that have been announced, and those that have begun, by index in `level.surges`. */
+  warned: boolean[];
+  surged: boolean[];
+  /** How long he has left on the surfboard. */
+  surf: number;
+  /** Things that are gone: pão taken, crates opened, people woken, what was thrown and has slid away. By index in `level.things`. */
   gone: boolean[];
-  /** Where each moving thing is now, by index. */
+  /** Where each moving thing is now, by index: across for a mover, down the level for something thrown. */
   moverX: number[];
+  thrownY: number[];
   /** What has paid its trick and will not pay it twice: a mover a spin went through, a parasol he bounced off. */
   dodged: boolean[];
   /** Who is behind him, first to last, by index in `level.things`. */
@@ -83,6 +120,10 @@ export interface Run {
   tricks: number;
   chain: number;
   chainUntil: number;
+  /** What the spin that is on has gone through, and whether the flip that is on has been over traffic. */
+  through: number;
+  over: boolean;
+  stats: Stats;
   happened: Happening[];
 }
 
@@ -109,8 +150,13 @@ export function begin(level: Level, score = 0): Run {
     mercy: 0,
     waveY: level.start.y - level.gap * WAVE.metre,
     frozen: 0,
+    surge: 0,
+    warned: (level.surges ?? []).map(() => false),
+    surged: (level.surges ?? []).map(() => false),
+    surf: 0,
     gone: things.map(() => false),
     moverX: things.map((t) => (t.kind === 'mover' ? t.x : 0)),
+    thrownY: things.map(() => Number.NaN),
     dodged: things.map(() => false),
     line: [],
     trace: [],
@@ -118,6 +164,30 @@ export function begin(level: Level, score = 0): Run {
     tricks: 0,
     chain: 0,
     chainUntil: 0,
+    through: 0,
+    over: false,
+    stats: { stumbles: 0, jumps: 0, flips: 0, spins: 0, leaps: 0, bounces: 0, dodges: 0, crates: 0, lost: 0, closest: level.gap, chain: 0, spinThrough: 0, flipLine: 0, overTraffic: 0, surfs: 0, pao: 0 },
+    happened: [],
+  };
+}
+
+/**
+ * A copy that can be played on without touching the original, for whoever tries more than one
+ * way from the same moment. Only as much of his path as the line can still need is kept.
+ */
+export function fork(run: Run): Run {
+  return {
+    ...run,
+    lastPress: { ...run.lastPress },
+    warned: [...run.warned],
+    surged: [...run.surged],
+    gone: [...run.gone],
+    moverX: [...run.moverX],
+    thrownY: [...run.thrownY],
+    dodged: [...run.dodged],
+    line: [...run.line],
+    trace: run.trace.slice(-Math.ceil((LINE.spacing * (run.line.length / 2 + 2)) / STEP)),
+    stats: { ...run.stats },
     happened: [],
   };
 }
@@ -128,11 +198,17 @@ export const gapOf = (run: Run): number => Math.max(0, (run.y - run.waveY) / WAV
 /** What everything he collects is multiplied by: one, and one more for each person behind him. */
 export const multiplier = (run: Run): number => 1 + run.line.length;
 
-/** Where the person in place `k` of the line is: where he was `k + 1` spacings ago. */
+/**
+ * Where the person in place `k` of the line is. They run two abreast: each row is where he was
+ * one more spacing ago, and its two are a step to either side of his path.
+ */
 export function follower(run: Run, k: number): Trace {
-  const back = Math.round(((k + 1) * LINE.spacing) / STEP);
+  const row = Math.floor(k / 2) + 1;
+  const back = Math.round((row * LINE.spacing) / STEP);
   const i = Math.max(0, run.trace.length - 1 - back);
-  return run.trace[i] ?? { x: run.x, y: run.y, z: 0, vx: 0, vz: 0, flip: 0, air: false };
+  const at = run.trace[i] ?? { x: run.x, y: run.y, z: 0, vx: 0, vz: 0, flip: 0, air: false };
+  const aside = (k % 2 === 0 ? -1 : 1) * LINE.aside;
+  return { ...at, x: Math.max(RUN.edge - 4, Math.min(VIEW - RUN.edge + 4, at.x + aside)) };
 }
 
 const over = (t: { x: number; y: number }, rx: number, ry: number, x: number, y: number): boolean => {
@@ -148,16 +224,18 @@ function pay(run: Run, points: number): number {
 }
 
 /** A trick pays more when it follows another closely. */
-function trick(run: Run, name: 'flip' | 'leap' | 'bounce' | 'dodge' | 'crate', points: number): void {
+function trick(run: Run, name: Trick, points: number): void {
   run.chain = run.t <= run.chainUntil ? Math.min(PAYS.chainMost, run.chain + 1) : 1;
   run.chainUntil = run.t + PAYS.chain;
+  run.stats.chain = Math.max(run.stats.chain, run.chain);
   const got = pay(run, points * run.chain);
   run.tricks += got;
   run.happened.push({ what: 'trick', trick: name, points: got, chain: run.chain, x: run.x, y: run.y });
 }
 
 function stumble(run: Run, push = 0): void {
-  if (run.t < run.mercy) return;
+  // On the board the water carries him over whatever is in the way.
+  if (run.t < run.mercy || run.surf > 0) return;
   run.mode = 'stumble';
   run.left = STUMBLE.time;
   run.mercy = run.t + STUMBLE.mercy;
@@ -168,6 +246,7 @@ function stumble(run: Run, push = 0): void {
   run.leaping = false;
   run.chain = 0;
   run.chainUntil = 0;
+  run.stats.stumbles += 1;
   run.happened.push({ what: 'stumble' });
 }
 
@@ -177,16 +256,55 @@ function jump(run: Run, up: number, short = false): void {
   run.vz = up;
   run.z = Math.max(run.z, 0.01);
   run.wantJump = 0;
+  run.over = false;
+  run.stats.jumps += 1;
 }
 
 function open(run: Run, i: number, t: Extract<Thing, { kind: 'crate' }>): void {
   run.gone[i] = true;
+  run.stats.crates += 1;
   run.happened.push({ what: 'crate', thing: i });
   trick(run, 'crate', PAYS.crate);
   if (t.holds === 'freeze') {
     run.frozen = WAVE.frozen;
     run.happened.push({ what: 'freeze' });
+  } else if (t.holds === 'push') {
+    run.waveY -= PUSH.metres * WAVE.metre;
+    run.surge = 0;
+    run.happened.push({ what: 'push' });
+  } else if (t.holds === 'life') {
+    run.happened.push({ what: 'life' });
   }
+}
+
+/** The stretch between houses he is in, if he is in one. */
+function alleyAt(level: Level, y: number): Alley | undefined {
+  return level.alleys?.find((a) => y >= a.from && y < a.to);
+}
+
+/** Between houses he is kept in one of the ways through, and whoever meets a wall head on is turned into the nearest one. */
+function walls(run: Run): void {
+  const alley = alleyAt(run.level, run.y);
+  if (!alley) return;
+  let best = alley.ways[0]!;
+  let least = Infinity;
+  for (const way of alley.ways) {
+    const d = run.x < way[0] ? way[0] - run.x : run.x > way[1] ? run.x - way[1] : 0;
+    if (d < least) {
+      least = d;
+      best = way;
+    }
+  }
+  const lo = best[0] + ALLEY.edge;
+  const hi = best[1] - ALLEY.edge;
+  if (run.x >= lo && run.x <= hi) return;
+  const out = run.x < lo ? lo - run.x : run.x - hi;
+  // A brush against a wall only stops the turn. Arriving in front of one is a stumble, and a shove along it.
+  if (out > ALLEY.edge + 2) stumble(run);
+  const shove = Math.min(out, ALLEY.shove * STEP);
+  run.x += run.x < lo ? shove : -shove;
+  if (run.mode !== 'spin' && !run.leaping) run.vx = 0;
+  else if (out <= ALLEY.edge + 2) run.x = run.x < lo ? lo : hi;
 }
 
 /** One step of his own moves: the buttons, then where they take him. */
@@ -194,7 +312,7 @@ function move(run: Run, b: Buttons): void {
   const dt = STEP;
   run.sinceSpin += dt;
   run.wantJump = b.pressed.jump ? HOP.buffer : Math.max(0, run.wantJump - dt);
-  let forward: number = RUN.speed;
+  let forward: number = run.surf > 0 ? SURF.speed : RUN.speed;
 
   // A side pressed twice is a spin. The first press has already begun a carve, so nothing waited for the second.
   for (const [name, side] of [['left', -1], ['right', 1]] as const) {
@@ -206,10 +324,13 @@ function move(run: Run, b: Buttons): void {
       run.side = side;
       run.left = SPIN.time;
       run.lastPress[name] = -9;
+      run.through = 0;
+      run.stats.spins += 1;
       run.happened.push({ what: 'spin' });
     }
   }
 
+  const grip = run.level.rain ? WET.grip : 1;
   const steer = (b.right ? 1 : 0) - (b.left ? 1 : 0);
   const carve = (share: number): void => {
     if (steer !== 0) run.vx = Math.max(-CARVE.max, Math.min(CARVE.max, run.vx + steer * CARVE.accel * share * dt));
@@ -217,7 +338,7 @@ function move(run: Run, b: Buttons): void {
   };
 
   if (run.mode === 'run') {
-    carve(1);
+    carve(grip);
     if (run.wantJump > 0) {
       const late = run.sinceSpin <= LEAP.grace;
       if (late) leap(run);
@@ -268,12 +389,14 @@ function move(run: Run, b: Buttons): void {
   run.x = Math.max(RUN.edge, Math.min(VIEW - RUN.edge, run.x + run.vx * dt));
   if (run.x === RUN.edge || run.x === VIEW - RUN.edge) run.vx = run.mode === 'spin' || run.leaping ? run.vx : 0;
   run.y += forward * dt;
+  walls(run);
 }
 
 function leap(run: Run): void {
   jump(run, LEAP.up);
   run.leaping = true;
   run.vx = run.side * LEAP.side;
+  run.stats.leaps += 1;
   run.happened.push({ what: 'leap' });
 }
 
@@ -296,36 +419,92 @@ function land(run: Run): void {
     else if (t.kind === 'tall' && over(t, t.rx, t.ry, run.x, run.y)) return stumble(run);
     else if (t.kind === 'mover' && over({ x: run.moverX[i]!, y: t.y }, t.rx, t.ry, run.x, run.y)) return stumble(run);
   }
-  if (flipped) trick(run, 'flip', FLIP.pays);
+  if (run.mode !== 'run') return;
+  if (flipped) {
+    run.stats.flips += 1;
+    run.stats.flipLine = Math.max(run.stats.flipLine, run.line.length);
+    if (run.over) run.stats.overTraffic += 1;
+    trick(run, 'flip', FLIP.pays);
+  }
   if (leapt) trick(run, 'leap', LEAP.pays);
   if (leapt) run.vx = run.side * CARVE.max * 0.5;
+}
+
+function wake(run: Run, i: number, side: -1 | 1): void {
+  run.gone[i] = true;
+  run.line.push(i);
+  run.happened.push({ what: 'wake', thing: i, side });
+}
+
+/** Something that moves has reached him: a spin lets it through, height clears it, anything else trips. */
+function meet(run: Run, i: number, h: number): void {
+  if (run.mode === 'spin') {
+    if (run.dodged[i]) return;
+    run.dodged[i] = true;
+    run.through += 1;
+    run.stats.dodges += 1;
+    run.stats.spinThrough = Math.max(run.stats.spinThrough, run.through);
+    trick(run, 'dodge', SPIN.dodge);
+  } else if (run.z < h) stumble(run);
+  else if (run.flip > 0 && h >= 20) run.over = true;
 }
 
 /** One step of everything he can touch. */
 function touch(run: Run): void {
   const things = run.level.things;
   const onGround = run.mode === 'run' || run.mode === 'spin' || run.mode === 'recover' || run.mode === 'stumble';
+  const fetches = run.line.some((i) => {
+    const t = things[i]!;
+    return t.kind === 'person' && t.who === 'caramelo';
+  });
   for (let i = 0; i < things.length; i++) {
     const t = things[i]!;
     if (t.kind === 'mover') {
-      // Movers walk whether he is near or not, back and forth between their two ends.
       const span = t.to - t.from;
-      const phase = ((run.t * t.speed) / span) % 2;
-      run.moverX[i] = t.from + span * (phase < 1 ? phase : 2 - phase);
+      if (t.loop) {
+        // It drives across, and round again from the other side after a moment out of view.
+        const lap = Math.abs(span) + 80;
+        const gone = (((Math.abs(t.x - t.from) + run.t * t.speed) % lap) + lap) % lap;
+        run.moverX[i] = t.from + Math.sign(span) * gone;
+      } else {
+        // It walks whether he is near or not, back and forth between its two ends.
+        const phase = ((run.t * t.speed) / span) % 2;
+        run.moverX[i] = t.from + span * (phase < 1 ? phase : 2 - phase);
+      }
     }
-    if (run.gone[i] || Math.abs(t.y - run.y) > 40) continue;
+    if (run.gone[i]) continue;
+    if (t.kind === 'thrown') {
+      let at = run.thrownY[i]!;
+      if (Number.isNaN(at)) {
+        if (run.y < t.y) continue;
+        at = run.waveY + 6;
+        run.happened.push({ what: 'thrown', thing: i });
+      }
+      at += t.speed * STEP;
+      run.thrownY[i] = at;
+      if (at > run.y + 170) run.gone[i] = true;
+      else if (over({ x: t.x, y: at }, t.rx, t.ry, run.x, run.y)) meet(run, i, t.h);
+      continue;
+    }
+    if (Math.abs(t.y - run.y) > 40) continue;
     switch (t.kind) {
       case 'pao':
-        if (over(t, 6, 6, run.x, run.y)) {
+        if (over(t, fetches ? FETCH.reach : 6, fetches ? FETCH.reach : 6, run.x, run.y)) {
           run.gone[i] = true;
+          run.stats.pao += 1;
           run.happened.push({ what: 'pao', thing: i, points: pay(run, PAYS.pao) });
         }
         break;
       case 'person':
         if (run.mode !== 'stumble' && over(t, LINE.reach.rx, LINE.reach.ry, run.x, run.y)) {
-          run.gone[i] = true;
-          run.line.push(i);
-          run.happened.push({ what: 'wake', thing: i, side: t.x < run.x ? -1 : 1 });
+          wake(run, i, t.x < run.x ? -1 : 1);
+          if (t.who !== 'salvavidas') break;
+          // The lifeguard blows the whistle, and everybody near gets up at once.
+          run.happened.push({ what: 'whistle' });
+          for (let k = 0; k < things.length; k++) {
+            const other = things[k]!;
+            if (other.kind === 'person' && !run.gone[k] && Math.abs(other.y - t.y) <= WHISTLE.reach) wake(run, k, other.x < run.x ? -1 : 1);
+          }
         }
         break;
       case 'low':
@@ -341,6 +520,15 @@ function touch(run: Run): void {
       case 'crate':
         if (onGround && over(t, 10, 8, run.x, run.y)) stumble(run, Math.sign(run.x - t.x) * 40);
         break;
+      case 'board':
+        if (onGround && over(t, 9, 7, run.x, run.y)) {
+          run.gone[i] = true;
+          run.surf = SURF.time;
+          run.surge = 0;
+          run.stats.surfs += 1;
+          run.happened.push({ what: 'board', thing: i }, { what: 'surf' });
+        }
+        break;
       case 'parasol':
         // One parasol throws him up once: at the top of that bounce he is still over its far edge.
         if (run.mode === 'air' && run.vz < 0 && !run.dodged[i] && over(t, BOUNCE.reach, BOUNCE.reach * 0.6, run.x, run.y)) {
@@ -348,20 +536,13 @@ function touch(run: Run): void {
           run.vz = BOUNCE.up;
           run.short = false;
           run.flip = 0;
+          run.stats.bounces += 1;
           trick(run, 'bounce', BOUNCE.pays);
         } else if (onGround && over(t, 3, 2, run.x, run.y)) stumble(run, Math.sign(run.x - t.x) * 50);
         break;
-      case 'mover': {
-        const at = { x: run.moverX[i]!, y: t.y };
-        if (!over(at, t.rx, t.ry, run.x, run.y)) break;
-        if (run.mode === 'spin') {
-          if (!run.dodged[i]) {
-            run.dodged[i] = true;
-            trick(run, 'dodge', SPIN.dodge);
-          }
-        } else if (run.z < t.h) stumble(run);
+      case 'mover':
+        if (over({ x: run.moverX[i]!, y: t.y }, t.rx, t.ry, run.x, run.y)) meet(run, i, t.h);
         break;
-      }
       default:
         break;
     }
@@ -371,16 +552,47 @@ function touch(run: Run): void {
 /** One step of the wave, and of whoever it reaches. */
 function chase(run: Run): void {
   const dt = STEP;
+  const surges = run.level.surges ?? [];
+  surges.forEach((s, k) => {
+    if (!run.warned[k] && run.y >= s.at - RUN.speed * SURGE.warn) {
+      run.warned[k] = true;
+      run.happened.push({ what: 'surge-warn' });
+    }
+    if (!run.surged[k] && run.y >= s.at) {
+      run.surged[k] = true;
+      if (run.surf > 0) return;
+      run.surge = s.long;
+      run.happened.push({ what: 'surge' });
+    }
+  });
+
+  if (run.surf > 0) {
+    // On the board the wave is the ride: it stays at his heels and takes nobody.
+    run.surf = Math.max(0, run.surf - dt);
+    run.waveY = run.y - SURF.heels;
+    if (run.surf === 0) {
+      run.waveY = run.y - SURF.after * WAVE.metre;
+      run.happened.push({ what: 'surf-end' });
+    }
+    return;
+  }
+
   if (run.frozen > 0) run.frozen = Math.max(0, run.frozen - dt);
-  else {
+  else if (run.surge > 0) {
+    run.surge = Math.max(0, run.surge - dt);
+    run.waveY += SURGE.speed * dt;
+    if (run.surge === 0) run.happened.push({ what: 'surge-end' });
+  } else {
     const far = gapOf(run) > WAVE.far;
     run.waveY += (far ? WAVE.catchUp : run.level.wave) * dt;
   }
+  run.stats.closest = Math.min(run.stats.closest, gapOf(run));
   // It takes the last of the line first: they float off, and what he collects is worth less.
   while (run.line.length > 0) {
     const last = follower(run, run.line.length - 1);
     if (last.y > run.waveY) break;
     const who = run.line.pop()!;
+    run.stats.lost += 1;
     run.happened.push({ what: 'lost', who, x: last.x, y: last.y });
   }
   if (run.waveY >= run.y) {
@@ -401,6 +613,7 @@ export function step(run: Run, buttons: Buttons): Run {
   run.trace.push({ x: run.x, y: run.y, z: run.z, vx: run.vx, vz: run.vz, flip: run.flip, air: run.mode === 'air' });
   if (run.y >= run.level.finish && run.mode !== 'air') {
     run.mode = 'safe';
+    run.surf = 0;
     run.happened.push({ what: 'safe' });
     return run;
   }
@@ -408,9 +621,15 @@ export function step(run: Run, buttons: Buttons): Run {
   return run;
 }
 
+/** What somebody brought to the deck pays there: the picolé vendor brings the cart, and pays double. */
+function worth(run: Run, i: number): number {
+  const t = run.level.things[i]!;
+  return t.kind === 'person' && t.who === 'vendedor' ? 2 * PAYS.person : PAYS.person;
+}
+
 /** What the end of a level pays, line by line. Tricks were paid as they were done and are only shown. */
 export function tally(run: Run, lives: number): { people: number; wave: number; tricks: number; lives: number; total: number } {
-  const people = run.line.length * PAYS.person;
+  const people = run.line.reduce((sum, i) => sum + worth(run, i), 0);
   const wave = Math.floor(gapOf(run)) * PAYS.metre;
   const forLives = lives * PAYS.life;
   return { people, wave, tricks: run.tricks, lives: forLives, total: people + wave + forLives };
