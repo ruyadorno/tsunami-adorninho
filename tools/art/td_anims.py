@@ -132,6 +132,75 @@ def surf(i):
                 far_arm=[(0.2, 23, -5.9), (-4.0, 21.5 - k, -9.0), (-9.0, 22.5 - k, -9.5)])
 
 
+# The bicycle, in pose space: x is the way it goes, y is up. Its wheels, its frame and where the rider touches it.
+BIKE = dict(rear=(-11.5, 7.4), front=(13.5, 7.4), wheel=7.4, crank=(0.8, 7.2), arm=2.8, seat=(-3.6, 15.6), head=(10.0, 16.6), bar=(11.6, 21.0), grip=4.8, pedal=3.6)
+BIKE_PAINT = {
+    'red': ['#5a0e16', '#901c22', '#c8342c', '#ec6448', '#ffa888'],
+    'teal': ['#06323a', '#0c5560', '#148a94', '#2cc0c0', '#8cf0e4'],
+    'yellow': ['#8a5a00', '#c48a00', '#f0b810', '#ffd84a', '#fff09a'],
+}
+
+
+# Who rides which bicycle (see PEOPLE).
+RIDERS = {'red': 'turista', 'teal': 'menina', 'yellow': 'banhista'}
+RIDE_FRAMES = 4
+
+
+def bicycle(i, paint='red', frames=4):
+    """What ride() puts under the rider: two wheels, a frame, a saddle, the bars and the pedals where his feet are."""
+    turn = -2 * math.pi * i / frames
+
+    def add(S, G):
+        S.mat('tyre', ['#0a0a12', '#16161f', '#26263a', '#3c3c58'], gamma=1.2, outline='#040408')
+        S.mat('steel', ['#5a6478', '#8e9ab0', '#c4cede', '#f4f8ff'], spec=1.0, outline='#2a3040')
+        S.mat('paint', BIKE_PAINT[paint], spec=0.6, outline=BIKE_PAINT[paint][0])
+        r = BIKE['wheel']
+        for cx, cy in (BIKE['rear'], BIKE['front']):
+            n = 16
+            ring = [G(cx + r * math.cos(2 * math.pi * k / n), cy + r * math.sin(2 * math.pi * k / n), 0) for k in range(n + 1)]
+            for a, b in zip(ring, ring[1:]):
+                S.cone(a, b, 1.05, 1.05, 'tyre', 'tyre%d' % cx)
+            for k in range(3):        # spokes that turn with the wheel
+                a = turn * 1.0 + math.pi * k / 3
+                S.cone(G(cx - (r - 1) * math.cos(a), cy - (r - 1) * math.sin(a), 0), G(cx + (r - 1) * math.cos(a), cy + (r - 1) * math.sin(a), 0), 0.32, 0.32, 'steel', 'spoke%d' % cx)
+            S.sphere(G(cx, cy, 0), 1.1, 'steel')
+        bb, seat, head = BIKE['crank'], BIKE['seat'], BIKE['head']
+        tube = lambda a, b, w=0.85: S.cone(G(a[0], a[1], 0), G(b[0], b[1], 0), w, w, 'paint', 'frame')
+        tube(bb, (seat[0] + 0.4, seat[1] - 1.0)); tube((seat[0] + 0.6, seat[1] - 2.0), (head[0], head[1] - 0.6)); tube(bb, (head[0], head[1] - 2.2))
+        tube(bb, BIKE['rear'], 0.7); tube((seat[0] + 0.5, seat[1] - 2.0), BIKE['rear'], 0.7)
+        tube((head[0], head[1] + 0.8), BIKE['front'], 0.8)
+        S.cone(G(head[0], head[1], 0), G(BIKE['bar'][0], BIKE['bar'][1], 0), 0.6, 0.6, 'steel')
+        S.cone(G(BIKE['bar'][0], BIKE['bar'][1], -BIKE['grip']), G(BIKE['bar'][0], BIKE['bar'][1], BIKE['grip']), 0.7, 0.7, 'tyre', 'bar')
+        S.ell(G(seat[0] - 0.4, seat[1] + 0.3, 0), (3.0, 0.9, 1.6), 0.0, 'tyre', 'saddle')
+        # the cranks and the pedals
+        for sg in (1, -1):
+            px, py = bb[0] + sg * BIKE['arm'] * math.cos(turn), bb[1] + sg * BIKE['arm'] * math.sin(turn)
+            S.cone(G(bb[0], bb[1], sg * 1.4), G(px, py, sg * 2.2), 0.5, 0.5, 'steel')
+            S.cone(G(px, py, sg * 2.0), G(px, py, sg * (BIKE['pedal'] + 1.6)), 0.75, 0.75, 'tyre', 'pedal%d' % sg)
+    return add
+
+
+def ride(i, paint='red', frames=4):
+    """On a bicycle, side on, going the viewer's right: leaning to the bars, the legs going round with the pedals."""
+    turn = -2 * math.pi * i / frames
+    pitch = 20.0
+    root = (BIKE['seat'][0] + 0.6, BIKE['seat'][1] + 3.2 + 0.3 * math.sin(2 * turn))
+    ct, st = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
+
+    def local(x, y, z):
+        """A point of pose space as the body-local point an arm is given in."""
+        dx, dy = x - root[0], y - root[1]
+        return (dx * ct - dy * st, 13.5 + dx * st + dy * ct, z)
+
+    bb = BIKE['crank']
+    foot = lambda sg: (bb[0] + sg * BIKE['arm'] * math.cos(turn) - 1.2, bb[1] + sg * BIKE['arm'] * math.sin(turn) + 2.1, -8 + 14 * sg * math.sin(turn))
+    arm = lambda sg: [(0.2, 23.0, 5.9 * sg), local(BIKE['bar'][0] - 5.2, BIKE['bar'][1] - 0.6, 7.8 * sg), local(BIKE['bar'][0] - 0.4, BIKE['bar'][1] + 0.9, BIKE['grip'] * sg)]
+    p = dict(heading=90, look=-32, lean=0, pitch=pitch, head_pitch=4, root=root, stance=BIKE['pedal'], face='smile',
+             near_foot=foot(1), far_foot=foot(-1), near_arm=arm(1), far_arm=arm(-1))
+    p['with'] = bicycle(i, paint, frames)
+    return p
+
+
 def celebrate(i):
     p = dict(anims.celebrate(i))
     p.pop('body_yaw'); p.pop('head_yaw')
@@ -216,6 +285,13 @@ PEOPLE = {
                                 tee=['#06222a', '#0c3a44', '#145866', '#1e7c8c'], shorts=['#06222a', '#0c3a44', '#145866', '#1e7c8c', '#34a8b8'],
                                 hair=['#6a4a10', '#94701c', '#c09a30', '#e4c450', '#f8e488', '#fff8c8'], blush=['#e88a70', '#f09a84'])),
 }
+
+
+def rider(paint, i):
+    """One of the people of the cycle lane, on their bicycle."""
+    p = ride(i, paint, RIDE_FRAMES)
+    p.update(PEOPLE[RIDERS[paint]])
+    return p
 
 
 def person(who, i, move=None):

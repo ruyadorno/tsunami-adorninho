@@ -35,7 +35,7 @@ export type Trick = 'flip' | 'leap' | 'bounce' | 'dodge' | 'crate';
 
 export type Happening =
   | { what: 'hop' | 'land' | 'spin' | 'leap' | 'flip-start' | 'stumble' | 'freeze' | 'push' | 'life' | 'caught' | 'safe' }
-  | { what: 'surge-warn' | 'surge' | 'surge-end' | 'surf' | 'surf-end' | 'whistle' }
+  | { what: 'surge-warn' | 'surge' | 'surge-end' | 'surf' | 'surf-end' | 'whistle' | 'break' }
   | { what: 'trick'; trick: Trick; points: number; chain: number; x: number; y: number }
   | { what: 'pao'; thing: number; points: number }
   | { what: 'crate' | 'board' | 'thrown'; thing: number }
@@ -100,6 +100,11 @@ export interface Run {
   frozen: number;
   /** How long the surge that is on has left. */
   surge: number;
+  /** The ground the last surge took and the water has still to give back, in pixels. */
+  owed: number;
+  /** True once the wave has broken short of the deck, and the gap there was then, in metres. */
+  broken: boolean;
+  kept: number;
   /** The surges that have been announced, and those that have begun, by index in `level.surges`. */
   warned: boolean[];
   surged: boolean[];
@@ -151,6 +156,9 @@ export function begin(level: Level, score = 0): Run {
     waveY: level.start.y - level.gap * WAVE.metre,
     frozen: 0,
     surge: 0,
+    owed: 0,
+    broken: false,
+    kept: 0,
     warned: (level.surges ?? []).map(() => false),
     surged: (level.surges ?? []).map(() => false),
     surf: 0,
@@ -271,12 +279,15 @@ function open(run: Run, i: number, t: Extract<Thing, { kind: 'crate' }>): void {
   run.stats.crates += 1;
   run.happened.push({ what: 'crate', thing: i });
   trick(run, 'crate', PAYS.crate);
+  // A wave that has broken already has nothing left to freeze or to throw back: the crate only pays.
+  if (run.broken && t.holds !== 'life') return;
   if (t.holds === 'freeze') {
     run.frozen = WAVE.frozen;
     run.happened.push({ what: 'freeze' });
   } else if (t.holds === 'push') {
     run.waveY -= PUSH.metres * WAVE.metre;
     run.surge = 0;
+    run.owed = 0;
     run.happened.push({ what: 'push' });
   } else if (t.holds === 'life') {
     run.happened.push({ what: 'life' });
@@ -558,6 +569,21 @@ function touch(run: Run): void {
   }
 }
 
+/** Where the last of the line is, or he himself with nobody behind him. */
+function tail(run: Run): number {
+  return run.line.length > 0 ? follower(run, run.line.length - 1).y : run.y;
+}
+
+/**
+ * Where the front of a broken wave is a moment later: it runs on slower and slower and stops short
+ * of the deck, and never comes past `behind`. The scene asks too, once the run is over.
+ */
+export function spent(waveY: number, level: Level, behind: number, dt: number): number {
+  const stop = level.finish - WAVE.short;
+  const on = waveY + Math.min(level.wave, Math.max(0, stop - waveY) * WAVE.spent) * dt;
+  return Math.max(waveY, Math.min(on, stop, behind));
+}
+
 /** One step of the wave, and of whoever it reaches. */
 function chase(run: Run): void {
   const dt = STEP;
@@ -575,6 +601,23 @@ function chase(run: Run): void {
     }
   });
 
+  if (!run.broken && run.y >= run.level.finish - WAVE.breaks) {
+    // High ground ahead: the wall of water comes down, and what is left of it reaches nobody.
+    run.broken = true;
+    run.kept = gapOf(run);
+    run.surge = 0;
+    run.frozen = 0;
+    if (run.surf > 0) {
+      run.surf = 0;
+      run.happened.push({ what: 'surf-end' });
+    }
+    run.happened.push({ what: 'break' });
+  }
+  if (run.broken) {
+    run.waveY = spent(run.waveY, run.level, Math.min(run.y, tail(run)) - LINE.heels, dt);
+    return;
+  }
+
   if (run.surf > 0) {
     // On the board the wave is the ride: it stays at his heels and takes nobody.
     run.surf = Math.max(0, run.surf - dt);
@@ -590,10 +633,14 @@ function chase(run: Run): void {
   else if (run.surge > 0) {
     run.surge = Math.max(0, run.surge - dt);
     run.waveY += SURGE.speed * dt;
+    run.owed += (SURGE.speed - run.level.wave) * dt;
     if (run.surge === 0) run.happened.push({ what: 'surge-end' });
   } else {
     const far = gapOf(run) > WAVE.far;
-    run.waveY += (far ? WAVE.catchUp : run.level.wave) * dt;
+    // After a surge the water draws back what it took.
+    const back = Math.min(run.owed, SURGE.back * dt);
+    run.owed -= back;
+    run.waveY += (far ? WAVE.catchUp : run.level.wave) * dt - back;
   }
   run.stats.closest = Math.min(run.stats.closest, gapOf(run));
   // It takes the last of the line first: they float off, and what he collects is worth less.
@@ -639,7 +686,8 @@ function worth(run: Run, i: number): number {
 /** What the end of a level pays, line by line. Tricks were paid as they were done and are only shown. */
 export function tally(run: Run, lives: number): { people: number; wave: number; tricks: number; lives: number; total: number } {
   const people = run.line.reduce((sum, i) => sum + worth(run, i), 0);
-  const wave = Math.floor(gapOf(run)) * PAYS.metre;
+  // The gap that counts is the one he had when the wave broke.
+  const wave = Math.floor(run.broken ? run.kept : gapOf(run)) * PAYS.metre;
   const forLives = lives * PAYS.life;
   return { people, wave, tricks: run.tricks, lives: forLives, total: people + wave + forLives };
 }

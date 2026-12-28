@@ -54,7 +54,7 @@ const SIZE: Readonly<Record<string, readonly [rx: number, ry: number, h: number]
   orange: [3, 3, 4],
   chicken: [5, 3, 6],
   frescobol: [3, 3, 4],
-  bike: [13, 4, 26],
+  bike: [17, 4, 26],
   gush: [26, 5, 9],
   motoboy: [17, 5, 26],
   fusca: [31, 6, 26],
@@ -110,15 +110,22 @@ export function walker(sprite: string, y: number, from: number, to: number, spee
   return { kind: 'mover', sprite, x: from, y, from, to, speed, rx, ry, h, frames };
 }
 
+/** The people of the cycle lane: who is on which bicycle, by the colour of its frame. */
+const BIKES = ['bike-red', 'bike-teal', 'bike-yellow'] as const;
+const BIKE_FRAMES = 4;
+
 /**
  * Something that drives across and comes round again: to the right with a speed above zero, to
  * the left below it. `ahead` is how far along its lap it starts, so that two in a lane keep apart.
+ * A bicycle with no `look` of its own gets a rider by where and how fast it goes.
  */
-export function driver(sprite: string, y: number, speed: number, ahead = 0, look = sprite): Thing {
+export function driver(sprite: string, y: number, speed: number, ahead = 0, look?: string): Thing {
   const [rx, ry, h] = size(sprite);
   const from = speed > 0 ? -rx - 10 : 250 + rx;
   const to = speed > 0 ? 250 + rx : -rx - 10;
-  return { kind: 'mover', sprite: look, x: from + Math.sign(speed) * ahead, y, from, to, speed: Math.abs(speed), rx, ry, h, loop: true, frames: sprite === 'bike' ? 2 : 1 };
+  const bike = sprite === 'bike';
+  const shown = look ?? (bike ? BIKES[Math.abs(Math.round(y / 16 + speed / 4 + ahead / 30)) % BIKES.length]! : sprite);
+  return { kind: 'mover', sprite: shown, x: from + Math.sign(speed) * ahead, y, from, to, speed: Math.abs(speed), rx, ry, h, loop: true, frames: bike ? BIKE_FRAMES : 1 };
 }
 
 /** Something the wave throws down the level once he passes `at`. */

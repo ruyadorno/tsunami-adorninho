@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw
 import td_anims
 import topdown
 from mock_levels import cobble, cycle_lane, deck, house, lighthouse, pier, promenade, road, stairs, stone, tinted, towel
-from mock_tsunami import (FRAMES, SEA, C, V, atlas, bubble, crate, footprints, icon_picole, label, logo, noise, pickup, prop, rgb, sand,
+from mock_tsunami import (BAYER, FRAMES, SEA, C, V, atlas, bubble, crate, footprints, icon_picole, label, logo, noise, pickup, prop, rgb, sand,
                           shells, wave)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -128,24 +128,13 @@ def blank(w, h):
     return im, ImageDraw.Draw(im)
 
 
-def bike(k):
-    """Somebody on a bicycle, seen from the side, going right."""
-    im, d = blank(30, 30)
-    for cx in (6, 23):
-        d.ellipse([cx - 6, 17, cx + 6, 29], outline=INK, width=2)
-        d.ellipse([cx - 4, 19, cx + 4, 27], outline=C('#b8b8c8'))
-        d.line([cx, 23, cx + (3 if k else 0), 23 + (0 if k else 3)], fill=C('#b8b8c8'))
-    d.line([6, 23, 13, 14], fill=C('#e2386a'), width=2); d.line([13, 14, 22, 14], fill=C('#e2386a'), width=2)
-    d.line([22, 14, 23, 23], fill=C('#e2386a'), width=2); d.line([13, 14, 15, 23], fill=C('#e2386a'), width=2); d.line([15, 23, 6, 23], fill=C('#e2386a'))
-    d.line([21, 10, 23, 14], fill=INK); d.line([20, 10, 24, 10], fill=INK)
-    d.rectangle([10, 12, 15, 13], fill=INK)
-    # the rider: legs, shirt, head and helmet
-    d.line([13, 13, 16 + (2 if k else 0), 18], fill=C('#8a4a2a'), width=2); d.line([16 + (2 if k else 0), 18, 15, 23 - (3 if k else 0)], fill=C('#8a4a2a'), width=2)
-    d.polygon([(11, 13), (15, 13), (19, 5), (15, 4)], fill=C('#34b860'), outline=INK)
-    d.line([18, 6, 21, 10], fill=C('#8a4a2a'), width=2)
-    d.ellipse([15, 0, 21, 6], fill=C('#a8643c'), outline=INK)
-    d.pieslice([14, -1, 22, 6], 180, 360, fill=C('#ffd83c'), outline=INK)
-    return im
+# The room a rider on a bicycle takes in a frame of the model (tools/art/td_anims.py: ride).
+RIDER_BOX = (13, 11, 61, 68)
+
+
+def bike(paint, k):
+    """Somebody on a bicycle, seen from the side, going right: one of the people, the size of the rest of them."""
+    return Image.open(os.path.join(FRAMES, 'ride-%s-%d.png' % (paint, k))).convert('RGBA').crop(RIDER_BOX)
 
 
 def chicken(k):
@@ -302,8 +291,9 @@ def things():
     got['crate-blue'] = crate('blue')
     got['crate-red'] = red_crate()
     got['crate-heart'] = heart_crate()
-    got['bike-0'] = bike(0)
-    got['bike-1'] = bike(1)
+    for paint in td_anims.RIDERS:
+        for k in range(td_anims.RIDE_FRAMES):
+            got['bike-%s-%d' % (paint, k)] = bike(paint, k)
     got['chicken-0'] = chicken(0)
     got['chicken-1'] = chicken(1)
     got['gush-0'] = gush(0)
@@ -369,27 +359,79 @@ def alpha_of(paint, h):
     return Image.fromarray(np.dstack([np.clip(colour, 0, 255), alpha * 255]).astype(np.uint8), 'RGBA')
 
 
-def wash_frames(h=112, gap=2, full=76, low=26, loop=8):
+def calm(a, t, front=77):
     """
-    The wave breaking as it reaches high ground, and what is left of it: five frames in which the
-    wall of water comes down, then eight of a low roll of white water with its thin sheet in front,
-    which is all that goes on toward the deck. The front of the water is on the same row in every
-    frame, as in wave.png, and the sea is painted behind each lower crest.
+    Water with no wave left in it: the sea, a band where it shallows, and a thin line of foam that
+    laps at its edge. `front` is the row the edge keeps to, the one the wave's own front is on.
     """
     c = {k: rgb(v) for k, v in SEA.items()}
-    heights = [64, 52, 42, 33, 28] + [low] * loop
-    sheet = Image.new('RGBA', (V, (h + gap) * len(heights) - gap), (0, 0, 0, 0))
-    for k, height in enumerate(heights):
-        top = int(round(0.78 * (full - height)))
-        t = 2 * math.pi * (k - 5) / loop if k >= 5 else 0.7 * k
+    h, w = a.shape[:2]
+    lace = noise(w, h, 4, 23)
+    ramp = [c['deep'], c['dark'], c['dark'], c['mid'], c['face'], c['light']]
+    for x in range(w):
+        edge = front + 1.5 * math.sin(t) + 2.5 * math.sin(x / 23.0 + 1 + t) + 1.5 * math.sin(x / 9.0 - t)
+        shallow = edge - 16 - 2 * math.sin(x / 31.0 + t)
+        for y in range(0, min(h, int(edge) + 8)):
+            if y < shallow:                                        # the sea
+                a[y, x] = c['deep'] if (y + int(2 * math.sin(x / 9.0))) % 5 else c['dark']
+                if (x * 7 + y * 13) % 97 == 0:
+                    a[y, x] = c['lip']
+            elif y < edge - 3:                                     # where it shallows
+                f = (y - shallow) / max(edge - 3 - shallow, 1)
+                v = f * (len(ramp) - 1) + (BAYER[y % 4, x % 4] - 0.5) * 1.1
+                a[y, x] = ramp[int(np.clip(v, 0, len(ramp) - 1))]
+                if lace[y, x] > 0.8 and f > 0.5:
+                    a[y, x] = c['lip']
+            elif y < edge:                                         # the last of it, thin on the ground, and its line of foam
+                a[y, x] = a[y, x] * 0.3 + c['wash'] * 0.7
+                if y >= edge - 1.3:
+                    a[y, x] = c['foam'] if (x + int(t * 5)) % 11 else c['fshade']
+            else:                                                  # the ground it has wet
+                g = (y - edge) / 7.0
+                if BAYER[y % 4, x % 4] > g * 0.9:
+                    a[y, x] = a[y, x] * (0.74 if g < 0.4 else 0.86)
 
-        def paint(a, top=top, height=height, t=t):
-            for y in range(top + 12):
-                for x in range(V):
-                    a[y, x] = c['deep'] if (y + int(2 * math.sin(x / 9.0))) % 5 else c['dark']
-                    if (x * 7 + y * 13) % 97 == 0:
-                        a[y, x] = c['lip']
-            wave(a, top, height, t, seed=1, ground='stone')
+
+# The wave breaking: how tall it is frame by frame, how many frames the low roll that is left then
+# melts into calm water over, and how many frames that water laps in (WASH_SHEET in src/views/water.ts).
+WASH = dict(heights=[64, 52, 42, 33, 28, 26, 26], melt=5, calm=8)
+
+
+def wash_frames(h=112, gap=2, full=76):
+    """
+    The wave breaking as it nears high ground, and what is left of it: the wall of water comes
+    down to a low roll of white water, the roll melts away, and then there is only calm blue water
+    with a thin line of foam at its edge, lapping. The front of the water is on the same row in
+    every frame, as in wave.png, and the sea is painted behind each lower crest.
+    """
+    c = {k: rgb(v) for k, v in SEA.items()}
+    heights, melt, loop = WASH['heights'], WASH['melt'], WASH['calm']
+    n = len(heights) + melt + loop
+    sheet = Image.new('RGBA', (V, (h + gap) * n - gap), (0, 0, 0, 0))
+    for k in range(n):
+        height = heights[min(k, len(heights) - 1)]
+        top = int(round(0.78 * (full - height)))
+        t = 0.7 * k
+        # How much of the frame is already calm water: none while it breaks, all of it at the end.
+        gone = min(1.0, max(0.0, (k - len(heights) + 1) / float(melt + 1)))
+        lap = 2 * math.pi * (k - len(heights) - melt) / loop if gone >= 1 else 0.0
+
+        def paint(a, top=top, height=height, t=t, gone=gone, lap=lap):
+            still = a.copy()
+            if gone < 1:
+                for y in range(top + 12):
+                    for x in range(V):
+                        a[y, x] = c['deep'] if (y + int(2 * math.sin(x / 9.0))) % 5 else c['dark']
+                        if (x * 7 + y * 13) % 97 == 0:
+                            a[y, x] = c['lip']
+                wave(a, top, height, t, seed=1, ground='stone')
+            if gone > 0:
+                calm(still, lap)
+                # The roll melts from its crest down: the calm water shows through a little more each frame.
+                for y in range(h):
+                    for x in range(V):
+                        if gone >= 1 or BAYER[y % 4, x % 4] < gone * 1.15 - 0.05 * (y / float(h)):
+                            a[y, x] = still[y, x]
 
         sheet.alpha_composite(alpha_of(paint, h), (0, k * (h + gap)))
     return sheet

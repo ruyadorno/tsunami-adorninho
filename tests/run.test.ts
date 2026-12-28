@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Level, Thing } from '../src/game/level';
 import { type Buttons, IDLE, begin, follower, fork, gapOf, multiplier, step, tally } from '../src/game/run';
-import { FLIP, LEAP, LINE, PAYS, PUSH, RUN, SPIN, STEP, SURF, WAVE } from '../src/tuning';
+import { FLIP, LEAP, LINE, PAYS, PUSH, RUN, SPIN, STEP, STUMBLE, SURF, WAVE } from '../src/tuning';
 
 const level = (things: Thing[] = [], more: Partial<Level> = {}): Level => ({
   n: 0,
@@ -397,5 +397,85 @@ describe('the line and the wave', () => {
     wait(run, 0.9);
     expect(run.stats.stumbles).toBe(0);
     expect(run.stats.dodges).toBe(1);
+  });
+});
+
+describe('what a stumble costs', () => {
+  /** Sandcastles in his way, one after another, each far enough on for the last stumble to be over. */
+  const castles = (n: number): Thing[] => Array.from({ length: n }, (_, i): Thing => ({ kind: 'low', sprite: 'castle-big', x: 120, y: 280 + i * 110, rx: 14, ry: 6, h: 9 }));
+  const play = (things: Thing[], more: Partial<Level> = {}): ReturnType<typeof begin> => {
+    const run = begin(level(things, { gap: 16, wave: 59, ...more }));
+    for (let i = 0; i < 60 * 9 && run.mode !== 'caught'; i++) step(run, IDLE);
+    return run;
+  };
+
+  it('is about seven metres, and running wins next to none of it back', () => {
+    const clean = play([]);
+    const once = play(castles(1));
+    expect(once.stats.stumbles).toBe(1);
+    const cost = gapOf(clean) - gapOf(once);
+    expect(cost).toBeGreaterThan(6.5);
+    expect(cost).toBeLessThan(8.5);
+    // Three of them are more than the furthest ahead he can ever be.
+    expect(3 * cost).toBeGreaterThan(WAVE.far);
+    expect((RUN.speed - 59) * STUMBLE.time).toBeLessThan(1);
+  });
+
+  it('lets him get away with two', () => {
+    const run = play(castles(2));
+    expect(run.stats.stumbles).toBe(2);
+    expect(run.mode).not.toBe('caught');
+    expect(gapOf(run)).toBeLessThan(5);
+  });
+
+  it('lets the wave have him at the third, from the start of a level or from as far ahead as he can be', () => {
+    expect(play(castles(3)).mode).toBe('caught');
+    expect(play(castles(3), { gap: WAVE.far }).mode).toBe('caught');
+  });
+});
+
+describe('the end of the wave', () => {
+  const sleeper: Thing = { kind: 'person', who: 'banhista', doing: 'sleep', x: 120, y: 260 };
+  const short = (things: Thing[] = [], more: Partial<Level> = {}): Level => level(things, { finish: 700, length: 828, wave: 59, gap: 16, ...more });
+
+  it('breaks when he is near the deck, and stops short of it', () => {
+    const run = begin(short());
+    const seen: string[] = [];
+    let at = 0;
+    for (let i = 0; i < 60 * 12 && run.mode !== 'safe'; i++) {
+      step(run, IDLE);
+      for (const h of run.happened) {
+        seen.push(h.what);
+        if (h.what === 'break') at = run.y;
+      }
+    }
+    expect(seen).toEqual(['break', 'safe']);
+    expect(700 - at).toBeGreaterThan(WAVE.breaks - 2);
+    expect(run.waveY).toBeLessThanOrEqual(700 - WAVE.short);
+    // What the gap pays is what it was when the wave broke.
+    expect(tally(run, 0).wave).toBe(Math.floor(run.kept) * PAYS.metre);
+    expect(run.kept).toBeGreaterThan(15);
+  });
+
+  it('reaches nobody once it has broken, whatever he trips on', () => {
+    const castle: Thing = { kind: 'low', sprite: 'castle-big', x: 120, y: 600, rx: 14, ry: 6, h: 9 };
+    const run = begin(short([sleeper, castle], { gap: 3 }));
+    const seen: string[] = [];
+    for (let i = 0; i < 60 * 14 && run.mode !== 'safe' && run.mode !== 'caught'; i++) {
+      step(run, IDLE);
+      for (const h of run.happened) seen.push(h.what);
+      if (run.broken) expect(run.waveY).toBeLessThan(follower(run, 0).y);
+    }
+    expect(seen.filter((w) => ['wake', 'lost', 'caught', 'break', 'stumble', 'safe'].includes(w))).toEqual(['wake', 'break', 'stumble', 'safe']);
+    expect(run.line).toHaveLength(1);
+  });
+
+  it('gives back after a surge what the surge took', () => {
+    const calm = begin(level([], { wave: 59 }));
+    const surged = begin(level([], { wave: 59, surges: [{ at: 320, long: 1.5 }] }));
+    for (let i = 0; i < 60 * 4; i++) for (const run of [calm, surged]) step(run, IDLE);
+    expect(gapOf(surged)).toBeLessThan(gapOf(calm) - 5);
+    for (let i = 0; i < 60 * 4; i++) for (const run of [calm, surged]) step(run, IDLE);
+    expect(gapOf(surged)).toBeCloseTo(gapOf(calm), 1);
   });
 });

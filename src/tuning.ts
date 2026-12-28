@@ -85,16 +85,24 @@ export const LEAP = {
 /** A parasol under a falling Adorninho throws him back up. */
 export const BOUNCE = { up: 236, reach: 17, pays: 200 } as const;
 
-/** What happens when he runs into something. */
+/**
+ * What happens when he runs into something. He all but stops, and the wave does not: a stumble
+ * costs about seven and a half metres of the twenty he can have, and running wins hardly any of
+ * it back (see `WAVE`). Two he can afford. The third is one too many.
+ */
 export const STUMBLE = {
-  time: 0.55,
+  time: 0.6,
   /** The share of his speed he keeps while he stumbles. */
-  slow: 0.25,
+  slow: 0.15,
   /** After one, nothing else can trip him for this long. */
   mercy: 1.1,
 } as const;
 
-/** The wave. Its front is a line across the level that comes down it after him. */
+/**
+ * The wave. Its front is a line across the level that comes down it after him, at each level's
+ * own pace: a breath slower than he runs, so that the ground a stumble loses stays lost unless a
+ * crate wins it back.
+ */
 export const WAVE = {
   /** Pixels to a metre, for the WAVE display. */
   metre: 4,
@@ -106,13 +114,32 @@ export const WAVE = {
   frozen: 3,
   /** Where the front of the water is in its picture, from the picture's top. */
   front: 80,
+  /** It breaks when he is this far from the deck: from there on it can reach nobody. */
+  breaks: 150,
+  /** What is left of it stops this far short of the finish, */
+  short: 26,
+  /** and gets there slower and slower: the share of what is left to go that it covers in a second. */
+  spent: 1.1,
 } as const;
 
-/** A surge: for a while the wave comes faster than he runs, whatever the level's own pace is. */
+/** A surge: for a while the wave comes faster than he runs. When it is over the water draws back what it took. */
 export const SURGE = {
   speed: 84,
   /** How long before it the alarm goes. */
   warn: 1,
+  /** How fast it gives the ground back. */
+  back: 18,
+} as const;
+
+/** People the water has taken ride it for a moment, then the current carries them off to a side of the view. */
+export const AFLOAT = {
+  /** How long they bob behind the foam before they go. */
+  rest: 0.7,
+  /** How fast they go, and how much faster once the wave has broken. */
+  drift: 70,
+  hurry: 2,
+  /** Past the side of the view by this much, they are gone. */
+  out: 24,
 } as const;
 
 /** Wet ground: the share of his grip that is left, so turns start late and end late. */

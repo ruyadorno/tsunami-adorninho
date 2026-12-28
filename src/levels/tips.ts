@@ -17,7 +17,7 @@ export interface Tip {
   long: number;
 }
 
-const sand = (things: Level['things']): Level => level({ n: 0, place: 'seafront', hour: 'morning', finish: 1000, wave: 54, gap: 20, teaches: [], ground: [['sand', 0]], things });
+const sand = (things: Level['things']): Level => level({ n: 0, place: 'seafront', hour: 'morning', finish: 1000, wave: 59, gap: 20, teaches: [], ground: [['sand', 0]], things });
 /** The buttons: Left 1, Jump 2, Right 4. */
 const L = 1;
 const J = 2;

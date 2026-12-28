@@ -19,7 +19,9 @@ def job(a):
     path = os.path.join(OUT, '%s-%d.png' % (name, i))
     if os.path.exists(path):
         return path
-    if name in td_anims.PEOPLE:
+    if name.startswith('ride-'):
+        pose = td_anims.rider(name[5:], i)
+    elif name in td_anims.PEOPLE:
         pose = td_anims.person(name, i)
     else:
         pose = td_anims.ANIMS[name][1](i)
@@ -32,6 +34,7 @@ if __name__ == '__main__':
     want = sys.argv[1:]
     jobs = [(n, i) for n, (count, _) in td_anims.ANIMS.items() for i in range(count)]
     jobs += [(n, i) for n in td_anims.PEOPLE for i in range(8)]
+    jobs += [('ride-' + paint, i) for paint in td_anims.RIDERS for i in range(td_anims.RIDE_FRAMES)]
     if want:
         jobs = [j for j in jobs if j[0] in want]
     with Pool(os.cpu_count()) as pool:

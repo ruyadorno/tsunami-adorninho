@@ -140,8 +140,13 @@ def face(im, S, matpx, info, R, shift):
 
 
 def sprite(pose=None, outfit='aloha', ss=4, cam=CAM):
-    """One 72x72 frame of the figure from the tsunami camera."""
+    """
+    One 72x72 frame of the figure from the tsunami camera. A pose may bring `with`, a function
+    that puts more into the scene before it is rendered (a bicycle under him): it is given the
+    scene and a function from pose space to model space.
+    """
     P = dict(pose or {})
+    more = P.pop('with', None)
     heading = P.pop('heading', 0.0)
     look = P.pop('look', 0.0)
     lean = P.pop('lean', 0.0)
@@ -150,6 +155,8 @@ def sprite(pose=None, outfit='aloha', ss=4, cam=CAM):
     P['body_yaw'] = 90.0 - heading
     P['head_yaw'] = 90.0 - heading - look
     S, ov, info = A.build(outfit, P)
+    if more:
+        more(S, lambda x, y, z: A.yaw((x, y, z), math.radians(P['body_yaw'])))
     R, shift = view_matrix(lean, cam, flip)
     shift = shift + np.array([0.0, rise, 0.0])
     S.view, S.shift = R, shift

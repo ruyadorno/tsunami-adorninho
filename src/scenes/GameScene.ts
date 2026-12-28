@@ -7,7 +7,8 @@ import { type Way, botButtons } from '../game/bot';
 import { isoDay } from '../game/leaderboard';
 import { type Lesson, type Level, type Thing, type Who, flowersFor, housesOf, peopleIn } from '../game/level';
 import { frameOfFollower, frameOfHim } from '../game/pose';
-import { type Buttons, type Happening, IDLE, type Run, begin, follower, gapOf, step, tally } from '../game/run';
+import { type Standing, sideFor, standingOf } from '../game/afloat';
+import { type Buttons, type Happening, IDLE, type Run, begin, follower, gapOf, spent, step, tally } from '../game/run';
 import { forLevel } from '../game/stickers';
 import { fill, points } from '../game/words';
 import { intents } from '../input/intents';
@@ -16,7 +17,7 @@ import { TIPS } from '../levels/tips';
 import { WAYS } from '../levels/ways';
 import { storage } from '../storage';
 import { STR } from '../strings';
-import { LIVES, PAYS, RUN, STEP, SURGE, WHISTLE } from '../tuning';
+import { AFLOAT, LIVES, PAYS, RUN, STEP, SURGE, WHISTLE } from '../tuning';
 import { hud } from '../ui/hud';
 import { type ViewCamera, fitCamera } from '../view';
 import { DEPTH, FEET } from '../views/actor';
@@ -71,12 +72,20 @@ interface Behind {
   y: number;
 }
 
-/** Somebody the water has taken along: they ride it on an air bed to the end of the level. */
+/**
+ * Somebody the water has taken along. They ride it on an air bed for a moment, then the current
+ * carries them off to a side of the view, or back out to sea (src/game/afloat.ts): they are gone
+ * long before the deck. Only he stays where the water got him, until the level starts again.
+ */
 interface Afloat {
   sprite: Picture;
   bed: Phaser.GameObjects.Image;
   x: number;
+  /** How far behind the foam. */
   back: number;
+  since: number;
+  side?: -1 | 0 | 1;
+  stays: boolean;
 }
 
 /** Where in its picture a thing meets the ground, across it, when that is not the middle. */
@@ -107,8 +116,6 @@ const AFTER_CAUGHT = 2.2;
 /** How long the run to the middle of the deck takes, and how long after it the count comes up. */
 const TO_DECK = 0.9;
 const BEFORE_COUNT = 1.7;
-/** How far from the deck the last of the water stops. */
-const SHORT_OF_DECK = 16;
 
 /** A level: the run, what is around it, and the card and the count on either side of it. */
 export class GameScene extends Phaser.Scene {
@@ -130,6 +137,9 @@ export class GameScene extends Phaser.Scene {
   private shown: Array<Shown | undefined> = [];
   private behind = new Map<number, Behind>();
   private afloat: Afloat[] = [];
+  private standing: Standing[] = [];
+  /** How long the last frame took, in seconds. */
+  private tick = 0;
   private walls: Array<{ foot: number; foam: Phaser.GameObjects.Image }> = [];
   private ui!: Layer;
   private card?: Layer;
@@ -200,6 +210,7 @@ export class GameScene extends Phaser.Scene {
     this.shown = [];
     this.behind = new Map();
     this.afloat = [];
+    this.standing = standingOf(this.level);
     this.walls = [];
     this.card = undefined;
     this.count = undefined;
@@ -244,6 +255,7 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------ the loop
   override update(time: number, delta: number): void {
     const dt = Math.min(delta, 100) / 1000;
+    this.tick = dt;
     this.since += dt;
     const pressed = { left: intents.takePress('left'), jump: intents.takePress('jump'), right: intents.takePress('right') };
     const any = pressed.left || pressed.jump || pressed.right || intents.takeTap();
@@ -296,10 +308,9 @@ export class GameScene extends Phaser.Scene {
     this.draw(time);
   }
 
-  /** The wave has broken short of the high ground: what is left of it runs on, slower and slower, and stops just before the deck. */
+  /** The wave broke before he got here: what is left of it runs on, slower and slower, and stops short of the deck. */
   private ebb(dt: number): void {
-    const stop = this.level.finish - SHORT_OF_DECK;
-    this.waveY += Math.max(0, stop - this.waveY) * Math.min(1, dt * 1.6);
+    this.waveY = spent(this.waveY, this.level, this.level.finish, dt);
   }
 
   private to(stage: Stage): void {
@@ -394,6 +405,9 @@ export class GameScene extends Phaser.Scene {
         sfx('land');
         this.puff(run.x, run.y);
         break;
+      case 'break':
+        if (this.tip === undefined) this.water.break();
+        break;
       case 'whistle':
         sfx('horn');
         this.call(run.x, run.y - 52, STR.calls.whistle, INK.white, 'arcade');
@@ -424,7 +438,7 @@ export class GameScene extends Phaser.Scene {
         this.warning?.destroy();
         this.warning = undefined;
         this.heroShadow.setVisible(false);
-        this.float(this.hero, run.x);
+        this.float(this.hero, run.x, true);
         this.banner(STR.game.caught);
         this.view.cam.shake(200, 0.008);
         this.to('caught');
@@ -612,11 +626,12 @@ export class GameScene extends Phaser.Scene {
     this.call(x, y - 34, STR.calls.wake, INK.pink, 'arcade');
   }
 
-  /** Puts somebody on an air bed on the water, where they stay. */
-  private float(sprite: Picture, x: number): void {
-    const bed = this.add.image(x, 0, 'things', 'colchao').setDepth(DEPTH.afloat);
-    sprite.setDepth(DEPTH.afloat + 1);
-    this.afloat.push({ sprite, bed, x, back: 22 + this.afloat.length * 16 });
+  /** Puts somebody on an air bed on the water. `stays` is for him: nothing is drawn over him, and he does not drift off. */
+  private float(sprite: Picture, x: number, stays = false): void {
+    const depth = stays ? DEPTH.calls - 4 : DEPTH.afloat;
+    const bed = this.add.image(x, 0, 'things', 'colchao').setDepth(depth);
+    sprite.setDepth(depth + 1);
+    this.afloat.push({ sprite, bed, x, back: stays ? 14 : 22 + (this.afloat.length % 3) * 14, since: 0, stays });
   }
 
   // ------------------------------------------------------------------ small effects
@@ -869,13 +884,28 @@ export class GameScene extends Phaser.Scene {
       b.shadow.setPosition(Math.round(x), Math.round(y)).setDepth(DEPTH.over + y - 0.5);
     });
 
-    // Whoever the water has taken along bobs on it, a little behind the foam.
-    for (const a of this.afloat) {
-      const y = this.waveY - a.back + Math.sin(time / 260 + a.x) * 2;
+    // Whoever the water has taken along bobs on it a moment, a little behind the foam, and then the current carries them off.
+    const hurry = run.broken || ended ? AFLOAT.hurry : 1;
+    this.afloat = this.afloat.filter((a) => {
+      a.since += this.tick;
+      if (!a.stays && (a.since > AFLOAT.rest || hurry > 1)) {
+        a.side ??= sideFor(a.x, this.waveY - a.back, this.standing);
+        // They are slow to start, as anything adrift is.
+        const far = AFLOAT.drift * hurry * Math.max(0.3, Math.min(1, (a.since - AFLOAT.rest) * 2 + 0.3)) * this.tick;
+        if (a.side === 0) a.back += far;
+        else a.x += a.side * far;
+      }
+      const y = this.waveY - a.back + Math.sin(time / 260 + a.since * 3) * 2;
+      if (a.x < -AFLOAT.out || a.x > VIEW + AFLOAT.out || y < camTop - AFLOAT.out) {
+        a.sprite.destroy();
+        a.bed.destroy();
+        return false;
+      }
       a.bed.setPosition(Math.round(a.x), Math.round(y));
       a.sprite.setPosition(Math.round(a.x), Math.round(y + 3));
       if (a.sprite === this.hero) this.hero.setFrame(`hit-${Math.floor(time / 300) % 2}`);
-    }
+      return true;
+    });
 
     // The things of the level.
     this.shown.forEach((s, i) => {
@@ -931,6 +961,6 @@ export class GameScene extends Phaser.Scene {
     this.ui.follow(0, camTop);
     this.card?.follow(0, camTop);
     this.count?.follow(0, camTop);
-    if (this.stage !== 'tally' && this.tip === undefined) hud.set({ score: run.score, lives: this.lives, stage: String(level.n).padStart(2, ' '), wave: caught ? 0 : gapOf(run) });
+    if (this.stage !== 'tally' && this.tip === undefined) hud.set({ score: run.score, lives: this.lives, stage: String(level.n).padStart(2, ' '), wave: caught ? 0 : run.broken ? run.kept : gapOf(run) });
   }
 }
