@@ -1,0 +1,610 @@
+import Phaser from 'phaser';
+import { music } from '../audio/music';
+import { sfx } from '../audio/sfx';
+import { buildAxe } from '../audio/songs/beach';
+import { VIEW } from '../config';
+import { botButtons } from '../game/bot';
+import { type Level, type Thing, type Who, flowersFor, peopleIn } from '../game/level';
+import { frameOfFollower, frameOfHim } from '../game/pose';
+import { type Buttons, type Happening, IDLE, type Run, begin, follower, gapOf, step, tally } from '../game/run';
+import { fill, points } from '../game/words';
+import { intents } from '../input/intents';
+import { levelByNumber } from '../levels';
+import { WAYS } from '../levels/ways';
+import { storage } from '../storage';
+import { STR } from '../strings';
+import { LIVES, PAYS, RUN, STEP } from '../tuning';
+import { hud } from '../ui/hud';
+import { type ViewCamera, fitCamera } from '../view';
+import { DEPTH, FEET } from '../views/actor';
+import { INK, Layer } from '../views/ui';
+import { Water } from '../views/water';
+
+const SONG = buildAxe();
+
+/** What a level is started with. */
+export interface GameData {
+  level?: number;
+  lives?: number;
+  score?: number;
+  /** True when the level starts again after the wave got him: the card has been read. */
+  again?: boolean;
+}
+
+/** `card` before the run, `run` during it, and one of the others once it has ended. */
+type Stage = 'card' | 'run' | 'caught' | 'over' | 'safe' | 'tally';
+
+type Picture = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+
+/** One thing of the level on the screen. */
+interface Shown {
+  thing: Thing;
+  main: Picture;
+  shadow?: Phaser.GameObjects.Image;
+  /** The foam round the foot of what stays standing in the water. */
+  foam?: Phaser.GameObjects.Image;
+}
+
+/** Somebody in the line. `blend` is how much of the way from where they were found they still have to go. */
+interface Behind {
+  who: Who;
+  sprite: Phaser.GameObjects.Sprite;
+  shadow: Phaser.GameObjects.Image;
+  fromX: number;
+  fromY: number;
+  blend: number;
+  x: number;
+  y: number;
+}
+
+/** Somebody the water has taken along: they ride it on an air bed to the end of the level. */
+interface Afloat {
+  sprite: Picture;
+  bed: Phaser.GameObjects.Image;
+  x: number;
+  back: number;
+}
+
+/** Where in its picture a thing meets the ground, across it, when that is not the middle. */
+const FOOT: Readonly<Record<string, number>> = { coqueiro: 0.84 };
+/** Below this many metres of gap he looks over his shoulder, and the alarm sounds once. */
+const CLOSE = 6;
+/** How long after the wave got him the level starts again. */
+const AFTER_CAUGHT = 2.2;
+/** How long the run to the middle of the deck takes, and how long after it the count comes up. */
+const TO_DECK = 0.9;
+const BEFORE_COUNT = 1.7;
+
+/** A level: the run, what is around it, and the card and the count on either side of it. */
+export class GameScene extends Phaser.Scene {
+  private view!: ViewCamera;
+  private level!: Level;
+  private run!: Run;
+  private lives = LIVES;
+  private stage: Stage = 'card';
+  /** Seconds in the stage it is in. */
+  private since = 0;
+  private acc = 0;
+  private held: Buttons = IDLE;
+  private bot = false;
+  private water!: Water;
+  /** Where the foam is drawn, which is the rules' line until the run ends and the scene's own after it. */
+  private waveY = 0;
+  private hero!: Phaser.GameObjects.Sprite;
+  private heroShadow!: Phaser.GameObjects.Image;
+  private shown: Array<Shown | undefined> = [];
+  private behind = new Map<number, Behind>();
+  private afloat: Afloat[] = [];
+  private ui!: Layer;
+  private card?: Layer;
+  private count?: Layer;
+  private blink?: Phaser.GameObjects.BitmapText;
+  private wasClose = false;
+  /** The points of this game that are on the displays: what RESTART and QUIT would lose. */
+  atStake = 0;
+  /** Where he stood when the run ended, for the walk to the middle of the deck. */
+  private endFrom = { x: 0, y: 0 };
+
+  constructor() {
+    super('Game');
+  }
+
+  /** True while the run itself is on, which is when looking away pauses the game. */
+  get playing(): boolean {
+    return this.stage === 'run';
+  }
+
+  get levelNumber(): number {
+    return this.level.n;
+  }
+
+  create(data: GameData): void {
+    this.level = levelByNumber(data.level ?? 1);
+    this.lives = data.lives ?? LIVES;
+    this.run = begin(this.level, data.score ?? 0);
+    this.bot = new URLSearchParams(location.search).has('bot');
+    this.stage = data.again || this.bot ? 'run' : 'card';
+    this.since = 0;
+    this.acc = 0;
+    this.held = IDLE;
+    this.shown = [];
+    this.behind = new Map();
+    this.afloat = [];
+    this.card = undefined;
+    this.count = undefined;
+    this.blink = undefined;
+    this.wasClose = false;
+    this.waveY = this.run.waveY;
+    this.atStake = this.run.score;
+
+    this.view = fitCamera(this).setBackgroundColor('#0b2a5c');
+    this.add.image(0, 0, `level-${this.level.n}`).setOrigin(0, 0).setDepth(DEPTH.ground);
+    this.water = new Water(this);
+    this.level.things.forEach((thing, i) => (this.shown[i] = this.show(thing)));
+    this.heroShadow = this.add.image(this.run.x, this.run.y, 'things', 'shadow');
+    this.hero = this.add.sprite(this.run.x, this.run.y, 'adorninho', 'idle-0').setOrigin(0.5, FEET);
+    this.ui = new Layer(this, DEPTH.ui);
+    if (this.stage === 'card') this.card = this.startCard();
+
+    intents.flush();
+    music.play(SONG);
+    this.draw(0);
+  }
+
+  // ------------------------------------------------------------------ the loop
+  override update(time: number, delta: number): void {
+    const dt = Math.min(delta, 100) / 1000;
+    this.since += dt;
+    const pressed = { left: intents.takePress('left'), jump: intents.takePress('jump'), right: intents.takePress('right') };
+    const any = pressed.left || pressed.jump || pressed.right || intents.takeTap();
+    music.play(SONG);
+
+    if (this.stage === 'card') {
+      if (any && this.since > 0.25) {
+        sfx('confirm');
+        this.card?.destroy();
+        this.card = undefined;
+        this.blink = undefined;
+        this.to('run');
+      }
+    } else if (this.stage === 'run') {
+      this.acc += dt;
+      let first = true;
+      while (this.acc >= STEP && this.stage === 'run') {
+        this.acc -= STEP;
+        // A press belongs to one step only, however many steps this frame holds.
+        const fresh = first ? pressed : IDLE.pressed;
+        first = false;
+        const buttons: Buttons = this.bot
+          ? botButtons(this.run, WAYS[this.level.n] ?? { line: [] }, this.held)
+          : { left: intents.isDown('left'), right: intents.isDown('right'), jump: intents.isDown('jump'), pressed: fresh };
+        this.held = buttons;
+        step(this.run, buttons);
+        this.waveY = this.run.waveY;
+        for (const h of this.run.happened) this.hear(h);
+      }
+      this.atStake = this.run.score;
+    } else if (this.stage === 'caught') {
+      this.waveY += this.level.wave * dt;
+      if (this.since > AFTER_CAUGHT) {
+        if (this.lives > 0) this.scene.restart({ level: this.level.n, lives: this.lives, score: 0, again: true } satisfies GameData);
+        else this.gameOver();
+      }
+    } else if (this.stage === 'over') {
+      if (any && this.since > 0.6) this.scene.start('Title');
+    } else if (this.stage === 'safe') {
+      // The water comes as far as the deck and no further.
+      this.waveY = Math.min(this.level.finish - 10, this.waveY + this.level.wave * dt);
+      if (this.since > BEFORE_COUNT) this.startCount();
+    } else if (this.stage === 'tally') {
+      this.waveY = Math.min(this.level.finish - 10, this.waveY + this.level.wave * dt);
+      if (any && this.since > 3.4) this.scene.start('Title');
+    }
+
+    this.draw(time);
+  }
+
+  private to(stage: Stage): void {
+    this.stage = stage;
+    this.since = 0;
+  }
+
+  // ------------------------------------------------------------------ what the rules say happened
+  private hear(h: Happening): void {
+    const run = this.run;
+    switch (h.what) {
+      case 'hop':
+        sfx('hop');
+        break;
+      case 'leap':
+        sfx('jump');
+        break;
+      case 'flip-start':
+        sfx('swing');
+        break;
+      case 'land':
+        sfx('land');
+        this.puff(run.x, run.y);
+        break;
+      case 'spin':
+        sfx('slide');
+        this.call(run.x, run.y - 34, STR.calls.spin, INK.white);
+        break;
+      case 'stumble':
+        sfx('hit');
+        this.call(run.x, run.y - 34, STR.calls.ouch, INK.red, 'arcade');
+        this.view.cam.shake(140, 0.006);
+        break;
+      case 'freeze':
+        sfx('ding');
+        this.call(VIEW / 2, this.waveY + 6, STR.calls.freeze, INK.aqua, 'arcade');
+        break;
+      case 'trick': {
+        sfx(h.trick === 'bounce' ? 'bounce' : h.trick === 'flip' ? 'checkpoint' : 'confirm');
+        const chain = h.chain > 1 ? ` x${h.chain}` : '';
+        this.call(h.x, h.y - 40, `${STR.calls[h.trick]}${chain}`, INK.yellow, 'arcade');
+        this.call(h.x, h.y - 30, `+${points(h.points, STR.thousands)}`, INK.white);
+        if (h.trick === 'bounce') this.squash(h.x, h.y);
+        break;
+      }
+      case 'pao': {
+        sfx('pao');
+        const s = this.shown[h.thing];
+        if (s) {
+          this.call(s.thing.x, s.thing.y - 12, `+${h.points}`, INK.white, 'tiny', 500);
+          this.hide(h.thing);
+        }
+        break;
+      }
+      case 'crate': {
+        const s = this.shown[h.thing];
+        if (s) this.burst(s.thing.x, s.thing.y, s.thing.kind === 'crate' && s.thing.colour === 'blue');
+        this.hide(h.thing);
+        break;
+      }
+      case 'wake':
+        sfx('hibiscus');
+        this.wake(h.thing);
+        break;
+      case 'lost': {
+        sfx('fall');
+        const b = this.behind.get(h.who);
+        if (b) {
+          this.behind.delete(h.who);
+          b.shadow.destroy();
+          this.float(b.sprite, h.x);
+          this.call(h.x, h.y - 30, STR.calls.lost, INK.aqua);
+        }
+        break;
+      }
+      case 'caught':
+        sfx('splash');
+        this.lives -= 1;
+        this.heroShadow.setVisible(false);
+        this.float(this.hero, run.x);
+        this.banner(STR.game.caught);
+        this.view.cam.shake(200, 0.008);
+        this.to('caught');
+        break;
+      case 'safe':
+        sfx('clear');
+        this.endFrom = { x: run.x, y: run.y };
+        for (const b of this.behind.values()) {
+          b.fromX = b.x;
+          b.fromY = b.y;
+        }
+        this.to('safe');
+        break;
+      default:
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------------ the level's things
+  private show(thing: Thing): Shown | undefined {
+    const at = (frame: string, y: number, key = 'things'): Phaser.GameObjects.Image =>
+      this.add.image(thing.x, y, key, frame).setOrigin(FOOT[frame] ?? 0.5, 1);
+    switch (thing.kind) {
+      case 'pao':
+        return { thing, main: at('pao', thing.y + 4), shadow: this.add.image(thing.x, thing.y + 4, 'things', 'shadow').setScale(0.5) };
+      case 'low':
+        return { thing, main: at(thing.sprite, thing.y + thing.ry) };
+      case 'tall': {
+        const main = at(thing.sprite, thing.y + thing.ry);
+        const foam = this.add.image(thing.x, thing.y + thing.ry - 1, 'things', 'foam').setVisible(false);
+        foam.setCrop(0, 0, Math.min(96, thing.rx * 2 + 8), 3).setOrigin(Math.min(96, thing.rx * 2 + 8) / 192, 1);
+        return { thing, main, foam };
+      }
+      case 'parasol':
+        return { thing, main: at(thing.sprite, thing.y + 2), shadow: this.add.image(thing.x + 8, thing.y + 3, 'things', 'shadow-big') };
+      case 'crate':
+        return { thing, main: at(`crate-${thing.colour}`, thing.y + 9), shadow: this.add.image(thing.x, thing.y + 8, 'things', 'shadow-big').setScale(0.7, 0.8) };
+      case 'person':
+        return { thing, main: this.add.image(thing.x, thing.y, 'people', `${thing.who}-${thing.doing}`).setOrigin(0.5, FEET) };
+      case 'mover':
+        return { thing, main: this.add.sprite(thing.x, thing.y + thing.ry, 'things', `${thing.sprite}-0`).setOrigin(0.5, 1), shadow: this.add.image(thing.x, thing.y + 3, 'things', 'shadow').setScale(0.8) };
+      case 'prop': {
+        const main = at(thing.sprite, thing.y);
+        if (!thing.tall) return { thing, main };
+        const foam = this.add.image(thing.x, thing.y - 1, 'things', 'foam').setVisible(false);
+        foam.setCrop(0, 0, 40, 3).setOrigin(40 / 192, 1);
+        return { thing, main, foam };
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  private hide(i: number): void {
+    const s = this.shown[i];
+    if (!s) return;
+    s.main.destroy();
+    s.shadow?.destroy();
+    s.foam?.destroy();
+    this.shown[i] = undefined;
+  }
+
+  /** Somebody he ran past gets up and falls in behind him. */
+  private wake(i: number): void {
+    const s = this.shown[i];
+    if (!s || s.thing.kind !== 'person') return;
+    const { who, x, y } = s.thing;
+    this.hide(i);
+    const shadow = this.add.image(x, y, 'things', 'shadow');
+    const sprite = this.add.sprite(x, y, 'people', `${who}-run-0`).setOrigin(0.5, FEET);
+    this.behind.set(i, { who, sprite, shadow, fromX: x, fromY: y, blend: 1, x, y });
+    this.call(x, y - 34, STR.calls.wake, INK.pink, 'arcade');
+  }
+
+  /** Puts somebody on an air bed on the water, where they stay. */
+  private float(sprite: Picture, x: number): void {
+    const bed = this.add.image(x, 0, 'things', 'colchao').setDepth(DEPTH.afloat);
+    sprite.setDepth(DEPTH.afloat + 1);
+    this.afloat.push({ sprite, bed, x, back: 22 + this.afloat.length * 16 });
+  }
+
+  // ------------------------------------------------------------------ small effects
+  /** Lettering that rises from a place in the level and fades: a call, or what something paid. */
+  private call(x: number, y: number, s: string, tint: number, font: 'arcade' | 'tiny' = 'tiny', ms = 950): void {
+    const t = this.add.bitmapText(x, y, font, s).setOrigin(0.5, 1).setTint(tint).setDepth(DEPTH.calls);
+    const half = t.width / 2 + 2;
+    t.x = Math.max(half, Math.min(VIEW - half, x));
+    // A dark copy under it keeps it readable on sand and on foam alike.
+    const ink = this.add.bitmapText(t.x + 1, y + 1, font, s).setOrigin(0.5, 1).setTint(INK.dark).setDepth(DEPTH.calls - 1);
+    this.tweens.add({ targets: [t, ink], y: `-=${font === 'arcade' ? 20 : 14}`, duration: ms, ease: 'Cubic.easeOut' });
+    this.tweens.add({ targets: [t, ink], alpha: 0, delay: ms * 0.65, duration: ms * 0.35, onComplete: () => (t.destroy(), ink.destroy()) });
+  }
+
+  /** A line across the view for a moment: the wave got him. */
+  private banner(s: string): void {
+    this.ui.add(this.add.rectangle(0, 96, VIEW, 22, INK.dark, 0.86).setOrigin(0, 0));
+    this.ui.text(VIEW / 2, 103, s, INK.yellow);
+  }
+
+  private puff(x: number, y: number): void {
+    for (const side of [-1, 1]) {
+      const d = this.add.image(x + side * 4, y, 'things', 'drop').setTint(0xf6e2b0).setDepth(DEPTH.over + y - 1);
+      this.tweens.add({ targets: d, x: x + side * 13, y: y - 4, alpha: 0, duration: 260, onComplete: () => d.destroy() });
+    }
+  }
+
+  /** A crate opened by landing on it: planks every way, and what was inside. */
+  private burst(x: number, y: number, blue: boolean): void {
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2 + 0.4;
+      const bit = this.add.image(x, y - 8, 'things', 'plank').setDepth(DEPTH.calls - 2).setRotation(a);
+      if (blue) bit.setTint(0x6aa8ff);
+      this.tweens.add({ targets: bit, x: x + Math.cos(a) * 26, y: y - 8 + Math.sin(a) * 16 - 8, rotation: a + 3, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: () => bit.destroy() });
+    }
+    for (let k = 0; k < (blue ? 0 : 3); k++) {
+      const p = this.add.image(x, y - 10, 'things', 'pao').setDepth(DEPTH.calls - 2);
+      this.tweens.add({ targets: p, x: x + (k - 1) * 14, y: y - 34, alpha: 0, duration: 620, ease: 'Cubic.easeOut', onComplete: () => p.destroy() });
+    }
+  }
+
+  /** The parasol he came down on gives and springs back. */
+  private squash(x: number, y: number): void {
+    const s = this.shown.find((v) => v?.thing.kind === 'parasol' && Math.abs(v.thing.x - x) < 30 && Math.abs(v.thing.y - y) < 20);
+    if (!s) return;
+    this.tweens.add({ targets: s.main, scaleY: 0.78, scaleX: 1.12, duration: 70, yoyo: true, ease: 'Sine.easeOut' });
+  }
+
+  // ------------------------------------------------------------------ the card before and the count after
+  /** The card a level opens with: where it goes, what is new in it, and what each hibiscus asks for. */
+  private startCard(): Layer {
+    const card = new Layer(this, DEPTH.ui + 10);
+    const level = this.level;
+    card.shade(0.45);
+    card.panel(22, 16, 196, 166);
+    card.text(VIEW / 2, 26, fill(STR.levels.level, { n: level.n }), INK.yellow);
+    card.text(VIEW / 2, 40, fill(STR.levels.where, { place: STR.levels.places[level.place], hour: STR.levels.hours[level.hour] }), INK.white, 'tiny');
+    card.add(this.add.rectangle(34, 54, 172, 1, 0x8a7ad8, 0.7).setOrigin(0, 0));
+    card.text(36, 62, STR.card.fresh, INK.pink, 'tiny', 0);
+    card.chip(36, 76, 'left');
+    card.chip(46, 76, 'right');
+    card.text(60, 76, STR.card.moves.steer, INK.white, 'tiny', 0);
+    card.chip(36, 90, 'jump');
+    card.text(60, 90, STR.card.moves.hop, INK.white, 'tiny', 0);
+    card.add(this.add.rectangle(34, 104, 172, 1, 0x8a7ad8, 0.7).setOrigin(0, 0));
+    const everybody = peopleIn(level);
+    const asks = level.flowers.map((n) => (n === 0 ? STR.card.finish : n === everybody ? fill(STR.card.everybody, { n }) : n === 1 ? STR.card.person : fill(STR.card.people, { n })));
+    asks.forEach((ask, row) => {
+      const y = 120 + row * 21;
+      for (let k = 0; k <= row; k++) card.image(44 + k * 16, y, 'things', 'hibiscus');
+      card.text(98, y - 4, ask, INK.white, 'tiny', 0);
+    });
+    this.blink = card.text(VIEW / 2, 196, STR.card.go, INK.yellow);
+    return card;
+  }
+
+  /** The count on the deck: what the people, the gap and the lives pay, and the hibiscus that earns. */
+  private startCount(): void {
+    const level = this.level;
+    const run = this.run;
+    const pays = tally(run, this.lives);
+    const people = run.line.length;
+    const flowers = flowersFor(level, people);
+    const before = run.score;
+    run.score += pays.total;
+    this.atStake = 0;
+    storage.saveFlowers(level.n, flowers);
+    storage.saveBest(level.n, run.score);
+
+    const count = new Layer(this, DEPTH.ui + 10);
+    this.count = count;
+    count.panel(28, 6, 184, 136);
+    count.text(VIEW / 2, 14, fill(STR.levels.level, { n: level.n }), INK.yellow);
+    const rows: Array<[string, string, number, boolean]> = [
+      [STR.tally.people, `${people}/${peopleIn(level)}`, pays.people, true],
+      [STR.tally.wave, fill(STR.tally.metres, { n: pays.wave / PAYS.metre }), pays.wave, true],
+      [STR.tally.lives, String(this.lives), pays.lives, true],
+      [STR.tally.tricks, '', pays.tricks, false],
+    ];
+    let shownScore = before;
+    rows.forEach(([name, detail, worth, adds], k) => {
+      const y = 32 + k * 13;
+      const tint = adds ? INK.white : INK.dim;
+      const parts = [count.text(40, y, name, tint, 'tiny', 0), count.text(132, y, detail, tint, 'tiny', 1), count.text(200, y, points(worth, STR.thousands), adds ? INK.yellow : INK.dim, 'tiny', 1)];
+      for (const p of parts) p.setVisible(false);
+      this.time.delayedCall(350 + k * 420, () => {
+        for (const p of parts) p.setVisible(true);
+        sfx('tick');
+        if (adds) shownScore += worth;
+        hud.set({ score: shownScore });
+      });
+    });
+    count.add(this.add.rectangle(40, 86, 160, 1, 0x8a7ad8, 0.7).setOrigin(0, 0));
+    const total = count.text(200, 93, points(run.score, STR.thousands), INK.white, 'arcade', 1).setVisible(false);
+    const label = count.text(40, 94, STR.hud.score, INK.white, 'tiny', 0).setVisible(false);
+    this.time.delayedCall(350 + rows.length * 420, () => {
+      total.setVisible(true);
+      label.setVisible(true);
+      hud.set({ score: run.score });
+      sfx('confirm');
+    });
+    for (let k = 0; k < 3; k++) {
+      const flower = count.image(96 + k * 24, 122, 'things', 'hibiscus').setTint(0x2a2048);
+      if (k >= flowers) continue;
+      this.time.delayedCall(2400 + k * 300, () => {
+        flower.clearTint().setScale(1.6);
+        this.tweens.add({ targets: flower, scale: 1, duration: 220, ease: 'Back.easeOut' });
+        sfx('hibiscus');
+      });
+    }
+    count.add(this.add.rectangle(0, 200, VIEW, 34, 0x0a0618, 0.72).setOrigin(0, 0));
+    this.blink = count.text(VIEW / 2, 206, STR.tally.again, INK.yellow).setVisible(false);
+    count.text(VIEW / 2, 221, STR.tally.soon, INK.dim, 'tiny');
+    this.to('tally');
+  }
+
+  private gameOver(): void {
+    sfx('over');
+    music.stop();
+    this.ui.destroy();
+    const over = new Layer(this, DEPTH.ui + 10);
+    over.shade(0.5);
+    over.panel(44, 84, 152, 56);
+    over.text(VIEW / 2, 98, STR.game.gameOver, INK.yellow);
+    this.blink = over.text(VIEW / 2, 118, STR.game.retry, INK.white, 'tiny');
+    this.card = over;
+    this.atStake = 0;
+    this.to('over');
+  }
+
+  // ------------------------------------------------------------------ the picture of it all
+  private draw(time: number): void {
+    const run = this.run;
+    const level = this.level;
+    const ended = this.stage === 'safe' || this.stage === 'tally';
+    // Once he is safe he trots to the middle of the deck, and the people after him to either side.
+    const walk = ended ? Math.min(1, (this.stage === 'tally' ? 9 : this.since) / TO_DECK) : 0;
+    const ease = walk * walk * (3 - 2 * walk);
+    const heroX = ended ? this.endFrom.x + (VIEW / 2 - this.endFrom.x) * ease : run.x;
+    const heroY = ended ? this.endFrom.y + (level.finish + 62 - this.endFrom.y) * ease : run.y;
+    const camTop = Math.round(Math.max(0, Math.min(level.length - VIEW, (ended ? this.endFrom.y : run.y) - RUN.feet)));
+    this.view.lookAt(0, camTop);
+
+    const frozen = this.stage === 'run' && run.frozen > 0;
+    this.water.place(camTop, this.waveY, time, frozen);
+
+    // Him.
+    const caught = this.stage === 'caught' || this.stage === 'over';
+    if (!caught) {
+      const close = this.stage === 'run' && gapOf(run) < CLOSE;
+      if (close && !this.wasClose) sfx('alarm');
+      this.wasClose = close;
+      let frame = frameOfHim(run, close);
+      if (this.stage === 'card') frame = `idle-${Math.floor(time / 180) % 4}`;
+      else if (ended) frame = walk < 1 ? `run-${Math.floor(time / 70) % 8}` : `celebrate-${Math.floor(time / 110) % 6}`;
+      this.hero.setFrame(frame).setPosition(Math.round(heroX), Math.round(heroY - run.z)).setDepth(DEPTH.over + heroY);
+      this.heroShadow.setPosition(Math.round(heroX), Math.round(heroY)).setDepth(DEPTH.over + heroY - 0.5).setScale(Math.max(0.5, 1 - run.z / 60));
+    }
+
+    // The line behind him.
+    run.line.forEach((i, k) => {
+      const b = this.behind.get(i);
+      if (!b) return;
+      const at = follower(run, k);
+      let x = at.x;
+      let y = at.y;
+      let frame = frameOfFollower(b.who, at, run.t, k);
+      if (ended) {
+        const side = k % 2 === 0 ? -1 : 1;
+        const spot = { x: VIEW / 2 + side * (26 + Math.floor(k / 2) * 22), y: level.finish + 56 - Math.floor(k / 2) * 4 };
+        x = b.fromX + (spot.x - b.fromX) * ease;
+        y = b.fromY + (spot.y - b.fromY) * ease;
+        frame = walk < 1 ? `${b.who}-run-${(Math.floor(time / 70) + k * 3) % 8}` : `${b.who}-cheer-${(Math.floor(time / 110) + k * 2) % 6}`;
+      } else {
+        // Whoever has just got up runs in from where they were.
+        b.blend = Math.max(0, b.blend - STEP * 3);
+        x += (b.fromX - x) * b.blend;
+        y += (b.fromY - y) * b.blend;
+        b.x = x;
+        b.y = y;
+      }
+      b.sprite.setFrame(frame).setPosition(Math.round(x), Math.round(y - (ended ? 0 : at.z))).setDepth(DEPTH.over + y);
+      b.shadow.setPosition(Math.round(x), Math.round(y)).setDepth(DEPTH.over + y - 0.5);
+    });
+
+    // Whoever the water has taken along bobs on it, a little behind the foam.
+    for (const a of this.afloat) {
+      const y = this.waveY - a.back + Math.sin(time / 260 + a.x) * 2;
+      a.bed.setPosition(Math.round(a.x), Math.round(y));
+      a.sprite.setPosition(Math.round(a.x), Math.round(y + 3));
+      if (a.sprite === this.hero) this.hero.setFrame(`hit-${Math.floor(time / 300) % 2}`);
+    }
+
+    // The things of the level.
+    this.shown.forEach((s, i) => {
+      if (!s) return;
+      const t = s.thing;
+      const stands = t.kind === 'tall' || (t.kind === 'prop' && t.tall === true);
+      const wet = this.waveY > t.y + 2;
+      const band = stands || !wet ? DEPTH.over : DEPTH.under;
+      let x = t.x;
+      if (t.kind === 'mover') {
+        x = run.moverX[i] ?? t.x;
+        (s.main as Phaser.GameObjects.Sprite).setFrame(`${t.sprite}-${Math.floor(time / 140) % 2}`);
+        s.main.x = Math.round(x);
+        if (s.shadow) s.shadow.x = Math.round(x);
+      } else if (t.kind === 'pao') {
+        s.main.y = t.y + 4 + Math.round(Math.sin(time / 240 + t.y / 9) * 1.5) - 2;
+      } else if (t.kind === 'person' && wet) {
+        // Nobody is left behind: whoever he did not wake is picked up by the water.
+        const sprite = this.add.image(t.x, t.y, 'people', `${t.who}-cheer-0`).setOrigin(0.5, FEET);
+        this.hide(i);
+        this.float(sprite, t.x);
+        return;
+      }
+      s.main.setDepth(band + t.y);
+      s.shadow?.setDepth(band + t.y - 0.5).setVisible(!wet);
+      s.foam?.setDepth(DEPTH.over + t.y + 0.5).setVisible(wet);
+    });
+
+    if (this.blink) this.blink.setVisible((this.stage !== 'tally' || this.since > 3.4) && Math.floor(time / 450) % 2 === 0);
+    this.ui.follow(0, camTop);
+    this.card?.follow(0, camTop);
+    this.count?.follow(0, camTop);
+    if (this.stage !== 'tally') hud.set({ score: run.score, lives: this.lives, stage: String(level.n).padStart(2, ' '), wave: caught ? 0 : gapOf(run) });
+  }
+}

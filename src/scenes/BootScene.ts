@@ -1,0 +1,33 @@
+import Phaser from 'phaser';
+import { DEBUG } from '../app';
+import { LEVELS } from '../levels';
+import { LANG } from '../strings';
+import { WAVE_SHEET } from '../views/water';
+
+/** Loads what every other scene needs, then hands over. */
+export class BootScene extends Phaser.Scene {
+  constructor() {
+    super('Boot');
+  }
+
+  preload(): void {
+    this.load.setPath('assets');
+    this.load.bitmapFont('arcade', 'fonts/arcade.png', 'fonts/arcade.xml');
+    this.load.bitmapFont('tiny', 'fonts/tiny.png', 'fonts/tiny.xml');
+    this.load.atlas('adorninho', 'sprites/adorninho.png', 'sprites/adorninho.json');
+    this.load.atlas('people', 'sprites/people.png', 'sprites/people.json');
+    this.load.atlas('things', 'sprites/things.png', 'sprites/things.json');
+    this.load.spritesheet(WAVE_SHEET.key, 'sprites/wave.png', { frameWidth: WAVE_SHEET.w, frameHeight: WAVE_SHEET.h, spacing: WAVE_SHEET.gap });
+    this.load.image('sea', 'scenery/sea.png');
+    for (const level of LEVELS) this.load.image(`level-${level.n}`, `scenery/level-${level.n}.png`);
+    // The title is lettered once for each language; English has the plain name.
+    this.load.image('title-logo', LANG === 'en' ? 'scenery/title-logo.png' : `scenery/title-logo-${LANG}.png`);
+  }
+
+  create(): void {
+    // `?level`, `?bot` and `?debug` go straight into a level.
+    const params = new URLSearchParams(location.search);
+    if (params.has('level') || params.has('bot') || (DEBUG && !params.has('title'))) this.scene.start('Game');
+    else this.scene.start('Title');
+  }
+}

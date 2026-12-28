@@ -1,0 +1,21 @@
+# Adorninho against the Tsunami 2
+
+Mobile browser mini-game built with Phaser 4.3, TypeScript 7 and Vite 8, on the same three-button console as Adorninho's Escape (`ruyadorno/fuga-de-adorninho`), whose stack, frame and choices it copies. See README.md for commands and layout.
+
+## Rules
+
+- This is Phaser **4**, not 3. Before writing engine code, read the matching guide in `.claude/skills/` (start with `phaser4-core`). Most tutorials online describe Phaser 3 and are wrong in places.
+- The console is the Escape game's: the frame, the four displays and the row of three buttons (`index.html`, `src/styles/frame.css`, `src/ui/`). It changes here only where this game needs another word or arrow, so that the two games read as two cartridges of one console.
+- Intents, not buttons: game code hears `left`, `jump` and `right` from `src/input/`. It never reads a key or a pointer directly. The row is Left, Jump, Right on blue, yellow and green (`INTENTS` in `src/input/intents.ts`, the row in `index.html`, `CHIP` in `src/views/ui.ts`), and A, S, D follow it.
+- Every speed, height and timing window lives in `src/tuning.ts`.
+- The rules of a run are pure: `src/game/run.ts` knows where he is, where the wave is and who is behind him, and has no Phaser import. A scene only draws what it says and plays what it reports in `run.happened`. Logic that can be pure goes in `src/game/` and gets a unit test in `tests/`. Tests are lightweight: they catch regressions and do not chase coverage.
+- A level is data (`src/levels/`): a strip 240 pixels wide that he runs down, from the water at its top to the SALVO deck at its bottom. Every level starts on the beach, and only its end is another place: the seafront (the mosaic promenade), the street market (cycle lane and avenue) or the village (the fishermen's plank deck). Each level has a way through it in `src/levels/ways.ts` that wakes everybody and trips on nothing, and `tests/levels.test.ts` plays it with the game's own rules: a change to a level or to a move has to leave it playable.
+- The six moves are three buttons: carve (a side held), hop (Jump, higher when held), spin (the same side twice), front flip (Jump again in the air), long leap (Jump during a spin or just after), and waking people by running past them. The first press always acts at once; a second press only ever upgrades it.
+- The wave covers the ground and whatever is low. Whatever is tall (a kiosk, a palm, a lifeguard post, a house) stays in view with foam at its foot.
+- The tone is a cartoon beach day. Nobody is hurt and nothing is shown destroyed: whoever the water reaches floats off on an air bed, him included.
+- Interface text lives in `src/strings/`, a file for each language with the same keys: English (`en.ts`), the Portuguese of Brazil (`pt.ts`) and French (`fr.ts`). Code reads it as `STR` from `src/strings.ts` and never writes a word of its own. A new or changed text goes into every language in the same change, and `tests/strings.test.ts` checks it against the fonts and the room it has. Text that belongs to the world inside the play view (SALVO, the kiosk's sign) stays in Portuguese in every language.
+- The play view is 240 by 240 game pixels. Position things in game pixels. The camera zoom handles device resolution (`src/view.ts`).
+- Pictures are painted by the scripts in `tools/art/` and committed as PNG: `build_game.py` writes what the game loads. The beach's furniture is still the Escape game's sprites, read from a checkout of it (`FUGA`), as stand-ins.
+- Any URL in the project points to ruyadorno.com.
+- Licensing is the Escape game's: the code is under the PolyForm Noncommercial License 1.0.0 and the content (art, music, levels, texts, Adorninho) is all rights reserved. `LICENSE.md` says which path is which and `REUSE.toml` says it again for tools: a path neither of them names is content, so a new folder of code is added to both. Anything from someone else that goes into the repo gets its own entry in both, with its license text in `LICENSES/`. After a change to what a build carries from npm, run `node tools/licenses/notices.mjs` (`tests/licenses.test.ts` checks it).
+- Before a commit: `npm run lint && npm run typecheck && npm test && npm run build`.

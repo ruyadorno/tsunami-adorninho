@@ -29,7 +29,7 @@ const SHOTS = [
   await page.waitForTimeout(3500);
   for (const shot of SHOTS) {
     const data = 'data:image/png;base64,' + fs.readFileSync(path.join(MOCK, shot.file + '.png')).toString('base64');
-    await page.evaluate(async ({ data, hudValues, arrows }) => {
+    await page.evaluate(async ({ data: picture, hudValues, arrows }) => {
       const view = document.querySelector('#view');
       let img = view.querySelector('img.mock');
       if (!img) {
@@ -39,7 +39,7 @@ const SHOTS = [
         view.style.position = 'relative';
         view.appendChild(img);
       }
-      img.src = data;
+      img.src = picture;
       await img.decode();
       const { hud } = await import('/src/ui/hud.ts');
       hud.set(hudValues);

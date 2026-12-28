@@ -1,0 +1,71 @@
+import type Phaser from 'phaser';
+import { VIEW } from '../config';
+import type { Intent } from '../input/intents';
+
+/** The colours of the three buttons on the frame, for hints that point at them. */
+export const CHIP: Readonly<Record<Intent, number>> = { left: 0x3f7fe8, jump: 0xf0b428, right: 0x2fb45a };
+
+export const INK = { white: 0xffffff, yellow: 0xffd23a, dim: 0x9aa0c8, dark: 0x140c2c, pink: 0xff7ab0, aqua: 0x7ae3d4, red: 0xff6a5a } as const;
+
+type Movable = Phaser.GameObjects.GameObject & { x: number; y: number; setDepth(d: number): unknown };
+
+/**
+ * Things drawn on top of a scrolling scene: panels, hints, counters. They are placed in view
+ * coordinates (0 to 240 each way) and follow() keeps them there as the camera moves.
+ */
+export class Layer {
+  private items: Array<{ obj: Movable; x: number; y: number }> = [];
+
+  constructor(
+    readonly scene: Phaser.Scene,
+    readonly depth = 9000,
+  ) {}
+
+  add<T extends Movable>(obj: T, depth = this.depth): T {
+    obj.setDepth(depth);
+    this.items.push({ obj, x: obj.x, y: obj.y });
+    return obj;
+  }
+
+  follow(camX: number, camY: number): void {
+    for (const i of this.items) {
+      i.obj.x = camX + i.x;
+      i.obj.y = camY + i.y;
+    }
+  }
+
+  /** Shows or hides everything on it at once. */
+  setVisible(on: boolean): void {
+    for (const i of this.items) (i.obj as Movable & { setVisible(v: boolean): unknown }).setVisible(on);
+  }
+
+  destroy(): void {
+    for (const i of this.items) i.obj.destroy();
+    this.items = [];
+  }
+
+  text(x: number, y: number, s: string, tint: number = INK.white, font: 'arcade' | 'tiny' = 'arcade', originX = 0.5): Phaser.GameObjects.BitmapText {
+    return this.add(this.scene.add.bitmapText(x, y, font, s).setOrigin(originX, 0).setTint(tint));
+  }
+
+  image(x: number, y: number, key: string, frame?: string): Phaser.GameObjects.Image {
+    return this.add(this.scene.add.image(x, y, key, frame));
+  }
+
+  /** A dark box with a light edge. */
+  panel(x: number, y: number, w: number, h: number, alpha = 0.94): void {
+    this.add(this.scene.add.rectangle(x, y, w, h, INK.dark, alpha).setOrigin(0, 0), this.depth - 0.3);
+    const edge = this.scene.add.rectangle(x + 1, y + 1, w - 2, h - 2).setOrigin(0, 0).setStrokeStyle(1, 0x8a7ad8, 1);
+    this.add(edge, this.depth - 0.2);
+  }
+
+  /** Dims the whole view. */
+  shade(alpha: number): Phaser.GameObjects.Rectangle {
+    return this.add(this.scene.add.rectangle(0, 0, VIEW, VIEW, 0x0a0618, alpha).setOrigin(0, 0), this.depth - 0.5);
+  }
+
+  /** A chip the colour of a button on the frame. */
+  chip(x: number, y: number, intent: Intent): void {
+    this.add(this.scene.add.rectangle(x, y, 7, 7, CHIP[intent]).setOrigin(0, 0).setStrokeStyle(1, 0xffffff, 0.5));
+  }
+}
