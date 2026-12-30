@@ -46,7 +46,6 @@ const SIZE: Readonly<Record<string, readonly [rx: number, ry: number, h: number]
   boards: [16, 5, 99],
   'stack-red': [10, 5, 99],
   lamp: [3, 2, 99],
-  farol: [20, 8, 99],
   cart: [18, 6, 99],
   // what walks, rolls and drives
   crab: [7, 4, 6],
@@ -134,7 +133,7 @@ export function thrown(sprite: string, x: number, at: number, speed = 128): Thin
   return { kind: 'thrown', sprite, x, y: at, speed, rx, ry, h };
 }
 
-export const prop = (sprite: string, x: number, y: number, how: { tall?: boolean; flat?: boolean } = {}): Thing => ({ kind: 'prop', sprite, x, y, ...how });
+export const prop = (sprite: string, x: number, y: number, how: { tall?: boolean; flat?: boolean; room?: readonly [number, number]; lamp?: number } = {}): Thing => ({ kind: 'prop', sprite, x, y, ...how });
 
 /** The deck every level ends on: the flag, the lifeguard's post, or whatever stands there instead. */
 export const salvo = (finish: number, what = 'posto'): Thing[] => [prop('flag', 24, finish + 50, { tall: true }), prop(what, 204, finish + 60, { tall: true })];

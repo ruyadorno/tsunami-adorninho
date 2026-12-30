@@ -55,6 +55,8 @@ interface Shown {
   shadow?: Phaser.GameObjects.Image;
   /** The foam round the foot of what stays standing in the water. */
   foam?: Phaser.GameObjects.Image;
+  /** What shines in a building: the light of the hour is not laid on it. */
+  lights?: Phaser.GameObjects.Image;
   /** Where it was a moment ago, for what turns to face the way it goes. */
   was?: number;
 }
@@ -162,6 +164,8 @@ export class GameScene extends Phaser.Scene {
   private light = 0xffffff;
   private rain?: Phaser.GameObjects.TileSprite;
   private beam?: Phaser.GameObjects.Image;
+  /** Where the lamp of the lighthouse is on the level, when the level has one. */
+  private lamp = { x: VIEW / 2, y: Infinity };
   private night?: Phaser.GameObjects.Rectangle;
   private board?: Phaser.GameObjects.Image;
   private warning?: Layer;
@@ -470,12 +474,8 @@ export class GameScene extends Phaser.Scene {
         return { thing, main: at('pao', thing.y + 4), shadow: this.add.image(thing.x, thing.y + 4, 'things', 'shadow').setScale(0.5) };
       case 'low':
         return { thing, main: at(thing.sprite, thing.y + thing.ry) };
-      case 'tall': {
-        const main = at(thing.sprite, thing.y + thing.ry);
-        const foam = this.add.image(thing.x, thing.y + thing.ry - 1, 'things', 'foam').setVisible(false);
-        foam.setCrop(0, 0, Math.min(96, thing.rx * 2 + 8), 3).setOrigin(Math.min(96, thing.rx * 2 + 8) / 192, 1);
-        return { thing, main, foam };
-      }
+      case 'tall':
+        return { thing, main: at(thing.sprite, thing.y + thing.ry), foam: this.foam(thing.x, thing.y + thing.ry - 1, Math.min(96, thing.rx * 2 + 8)) };
       case 'parasol':
         return { thing, main: at(thing.sprite, thing.y + 2), shadow: this.add.image(thing.x + 8, thing.y + 3, 'things', 'shadow-big') };
       case 'crate':
@@ -495,15 +495,24 @@ export class GameScene extends Phaser.Scene {
         // It is in the wave until the wave throws it.
         return { thing, main: at(thing.sprite, thing.y).setVisible(false), shadow: this.add.image(thing.x, thing.y, 'things', 'shadow-big').setVisible(false) };
       case 'prop': {
+        if (thing.room) {
+          const main = this.add.image(thing.x, thing.y, thing.sprite).setOrigin(0.5, 1);
+          const lights = this.add.image(thing.x, thing.y, `${thing.sprite}-lights`).setOrigin(0.5, 1);
+          return { thing, main, lights, foam: this.foam(thing.x, thing.y - 1, thing.room[0] - 8) };
+        }
         const main = at(thing.sprite, thing.y);
         if (!thing.tall) return { thing, main };
-        const foam = this.add.image(thing.x, thing.y - 1, 'things', 'foam').setVisible(false);
-        foam.setCrop(0, 0, 40, 3).setOrigin(40 / 192, 1);
-        return { thing, main, foam };
+        return { thing, main, foam: this.foam(thing.x, thing.y - 1, 40) };
       }
       default:
         return undefined;
     }
+  }
+
+  /** A line of foam `wide` across, centred on `x`, for the foot of something that stands in the water. */
+  private foam(x: number, y: number, wide: number): Phaser.GameObjects.Image {
+    const foam = this.add.image(x, y, 'things', 'foam').setVisible(false);
+    return foam.setCrop(0, 0, wide, 3).setOrigin(wide / 2 / foam.frame.width, 1);
   }
 
   /**
@@ -525,6 +534,8 @@ export class GameScene extends Phaser.Scene {
     this.beam = undefined;
     this.night = undefined;
     if (this.level.rain) this.rain = this.add.tileSprite(0, 0, VIEW, VIEW, 'rain').setOrigin(0, 0).setDepth(DEPTH.calls - 20);
+    this.lamp = { x: VIEW / 2, y: Infinity };
+    for (const t of this.level.things) if (t.kind === 'prop' && t.room && t.lamp !== undefined) this.lamp = { x: t.x, y: t.y - t.room[1] + t.lamp };
     if (this.level.hour === 'night') {
       this.night = this.add.rectangle(0, 0, VIEW, VIEW, 0x060a30, 0.22).setOrigin(0, 0).setDepth(DEPTH.calls - 21);
       this.beam = this.add.image(VIEW / 2, 0, 'beam').setOrigin(0.5, 0).setDepth(DEPTH.calls - 20).setBlendMode(Phaser.BlendModes.ADD).setScale(1, 1.9);
@@ -609,6 +620,7 @@ export class GameScene extends Phaser.Scene {
     s.main.destroy();
     s.shadow?.destroy();
     s.foam?.destroy();
+    s.lights?.destroy();
     this.shown[i] = undefined;
   }
 
@@ -948,12 +960,14 @@ export class GameScene extends Phaser.Scene {
       s.main.setDepth(band + t.y);
       s.shadow?.setDepth(band + t.y - 0.5).setVisible(!wet);
       s.foam?.setDepth(DEPTH.over + t.y + 0.5).setVisible(wet);
+      s.lights?.setDepth(band + t.y + 0.2);
     });
 
     for (const w of this.walls) w.foam.setDepth(DEPTH.over + w.foot + 0.5).setVisible(this.waveY > w.foot);
     this.rain?.setPosition(0, camTop).setTilePosition(Math.round(time / 22), Math.round(-time / 3));
     this.night?.setPosition(0, camTop);
-    this.beam?.setPosition(VIEW / 2, camTop + VIEW + 30).setRotation(Math.PI + Math.sin(time / 1700) * 0.7);
+    // The beam comes up the level from the lamp, and from under the view for as long as the lamp is further off than that.
+    this.beam?.setPosition(this.lamp.x, Math.min(this.lamp.y, camTop + VIEW + 30)).setRotation(Math.PI + Math.sin(time / 1700) * 0.7);
     this.warning?.follow(0, camTop);
     this.warning?.setVisible(Math.floor(time / 160) % 2 === 0);
 

@@ -63,12 +63,14 @@ python3 tools/art/build_topdown.py                 # every frame of td_anims.py 
 FUGA=../fuga-de-adorninho python3 tools/art/mock_tsunami.py   # the mock screens, the pose sheet and the steering GIF into tools/art/out/mock
 FUGA=../fuga-de-adorninho python3 tools/art/mock_levels.py    # the moves card, three whole levels as maps, the board, the start card and the finish count
 node tools/art/console_shots.cjs                   # each mock screen inside the Escape game's frame (needs that game's dev server on port 5199, and Playwright)
-FUGA=../fuga-de-adorninho python3 tools/art/build_game.py     # what the game loads: the sprite sheets, the wave, the ground of each level, the title
+FUGA=../fuga-de-adorninho python3 tools/art/build_game.py     # what the game loads: the sprite sheets, the wave, the ground of each level, the title, the ending
 ```
 
 - `tools/art/topdown.py` adds a heading, a head turn, a lean and a somersault to an Escape pose and renders it from the new camera.
 - `tools/art/td_anims.py` holds his moves (the run in five steering states, the wave at his heels, the jump, the spin, the front flip, the long leap, eight ways, and more) and the people of the beach, who are the same model in other colours.
 - `tools/art/mock_tsunami.py` paints the sand, the wave, the crates, the avenue and the title. The beach's furniture and the traffic in the mocks are the Escape game's sprites, read from a checkout of it (`FUGA`), as stand-ins.
+- `tools/art/farol.py` paints the lighthouse as tall as it is asked to be: the tower at the end of the last level, which fills most of the view, and the ones in the ending. It gives the tower and, apart, what shines in it, which the night leaves alone.
+- `tools/art/ending.py` paints the four pictures of the ending (`build_game.py ending`), a picture a line as in the Escape game: the lighthouse in the night, everybody at its window with the sea and the full moon in front of them, the air beds coming in, the morning after. The people at the window are the model from behind, drawn larger.
 - `tools/art/mock_levels.py` paints what the design settled on after the first round: six moves on three buttons, twelve short levels that all start on the beach and end at the seafront, the street market or the village, and the flood that leaves tall things standing.
 - The pixel fonts come from `node_modules/@fontsource`, as in Escape.
 

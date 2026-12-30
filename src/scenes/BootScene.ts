@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { DEBUG } from '../app';
 import { STICKER_SIDE } from '../game/stickers';
 import { LEVELS } from '../levels';
-import { LANG } from '../strings';
+import { LANG, STR } from '../strings';
 import { WASH_SHEET, WAVE_SHEET } from '../views/water';
 
 /** Loads what every other scene needs, then hands over. */
@@ -24,6 +24,9 @@ export class BootScene extends Phaser.Scene {
     this.load.image('sea', 'scenery/sea.png');
     this.load.image('rain', 'scenery/rain.png');
     this.load.image('beam', 'scenery/beam.png');
+    this.load.image('farol', 'scenery/farol.png');
+    this.load.image('farol-lights', 'scenery/farol-lights.png');
+    STR.story.ending.forEach((_, k) => this.load.image(`ending-${k + 1}`, `scenery/ending-${k + 1}.png`));
     for (const level of LEVELS) this.load.image(`level-${level.n}`, `scenery/level-${level.n}.png`);
     // The title is lettered once for each language; English has the plain name.
     this.load.image('title-logo', LANG === 'en' ? 'scenery/title-logo.png' : `scenery/title-logo-${LANG}.png`);

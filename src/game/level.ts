@@ -118,6 +118,13 @@ export interface Prop {
   tall?: boolean;
   /** True when it lies flat: everybody is drawn over it. */
   flat?: boolean;
+  /**
+   * The room a building takes, as how wide and how tall its picture is. A building has a picture
+   * of its own, named as it is, and another of what shines in it (`-lights`), which the night leaves alone.
+   */
+  room?: readonly [wide: number, up: number];
+  /** How far under the top of a building its lamp is, when it is a lighthouse: the beam of the night goes out from there. */
+  lamp?: number;
 }
 
 export type Thing = Pao | Low | Tall | Parasol | Crate | Board | Person | Mover | Thrown | Prop;
@@ -148,6 +155,8 @@ export interface Alley {
   from: number;
   to: number;
   ways: ReadonlyArray<readonly [left: number, right: number]>;
+  /** True for the walled garden of the lighthouse: no houses stand on what is not a way, the tower does. */
+  garden?: boolean;
 }
 
 /** What a level teaches on its start card. */
@@ -206,6 +215,7 @@ export interface House {
 export function housesOf(level: Level): House[] {
   const houses: House[] = [];
   (level.alleys ?? []).forEach((alley, a) => {
+    if (alley.garden) return;
     const walls: Array<[number, number]> = [];
     let x = 0;
     for (const [left, right] of alley.ways) {

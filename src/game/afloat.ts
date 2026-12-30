@@ -27,6 +27,7 @@ export function standingOf(level: Level): Standing[] {
   const out: Standing[] = [];
   for (const t of level.things) {
     if (t.kind === 'tall') out.push({ x0: t.x - t.rx - TALL.wide, x1: t.x + t.rx + TALL.wide, y0: t.y - TALL.up, y1: t.y + t.ry });
+    else if (t.kind === 'prop' && t.room) out.push({ x0: t.x - t.room[0] / 2, x1: t.x + t.room[0] / 2, y0: t.y - t.room[1], y1: t.y });
     else if (t.kind === 'prop' && t.tall === true) out.push({ x0: t.x - TALL.prop, x1: t.x + TALL.prop, y0: t.y - TALL.up, y1: t.y });
   }
   for (const h of housesOf(level)) out.push({ x0: h.x, x1: h.x + h.w, y0: h.y, y1: h.y + h.h });

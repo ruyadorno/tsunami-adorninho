@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { WORDS } from '../src/strings';
 import { LANGS } from '../src/game/lang';
@@ -25,6 +25,13 @@ describe('the words of the interface', () => {
         for (const ch of text) for (const font of have) expect(font.has(ch.codePointAt(0)!), `${lang} ${key}: ${ch}`).toBe(true);
       }
     }
+  });
+
+  it('has a picture for each line of the ending', () => {
+    for (const lang of LANGS) {
+      WORDS[lang].story.ending.forEach((_, k) => expect(existsSync(new URL(`../public/assets/scenery/ending-${k + 1}.png`, import.meta.url)), `${lang} ${k + 1}`).toBe(true));
+    }
+    expect(existsSync(new URL(`../public/assets/scenery/ending-${WORDS.en.story.ending.length + 1}.png`, import.meta.url))).toBe(false);
   });
 
   it('fits the card, the calls and the count', () => {

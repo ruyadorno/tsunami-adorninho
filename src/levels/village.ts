@@ -1,5 +1,5 @@
 import type { Thing } from '../game/level';
-import { board, crate, level, low, parasol, person, prop, tall, thrown, trail, walker } from './kit';
+import { board, crate, level, low, parasol, person, prop, thrown, trail, walker } from './kit';
 
 /**
  * Levels 9 to 12: from the beach over the fishermen's plank deck and up through the village,
@@ -160,15 +160,20 @@ export const LEVEL_11 = level({
   ],
 });
 
+/** The lighthouse: the size of its picture (`farol()` in tools/art/farol.py), how far past the finish its foot stands, and how far under its top the lamp is. */
+export const FAROL = { wide: 139, tall: 300, foot: 8, x: 120, lamp: 40 } as const;
+const LAMP = 2660;
+
 /**
  * Level 12, at night, by the beam of the lighthouse: everything the others had, and the long
- * climb to the lamp at the end of it.
+ * climb to the lamp at the end of it. The tower fills the middle of the view from its roof down
+ * as he comes to it, and the path forks round its walled garden to the door.
  */
 export const LEVEL_12 = level({
   n: 12,
   place: 'lighthouse',
   hour: 'night',
-  finish: 2400,
+  finish: LAMP,
   wave: 59.5,
   teaches: ['surge', 'board'],
   surges: [
@@ -181,6 +186,8 @@ export const LEVEL_12 = level({
     { from: 1060, to: 1240, ways: [[72, 168]] },
     { from: 1320, to: 1480, ways: [[14, 106], [134, 226]] },
     { from: 1540, to: 1680, ways: [[72, 168]] },
+    // Nobody runs behind the tower: its garden is walled from where its roof shows down to its door.
+    { from: LAMP + FAROL.foot - FAROL.tall - 8, to: LAMP - 12, ways: [[0, 54], [186, 240]], garden: true },
   ],
   things: [
     ...trail(120, 212, 120, 280, 4),
@@ -220,8 +227,11 @@ export const LEVEL_12 = level({
     crate(200, 2170, 'life'),
     walker('chicken', 2220, 40, 200, 56),
     low('kite', 120, 2290),
-    ...trail(120, 2320, 120, 2380, 3),
-    prop('flag', 24, 2450, { tall: true }),
-    tall('farol', 196, 2470),
+    // The fork: the path goes round the lighthouse on either side.
+    ...trail(98, 2296, 34, 2352, 3),
+    ...trail(142, 2296, 206, 2352, 3),
+    ...trail(27, 2400, 27, 2620, 7),
+    ...trail(213, 2400, 213, 2620, 7),
+    prop('farol', FAROL.x, LAMP + FAROL.foot, { tall: true, room: [FAROL.wide, FAROL.tall], lamp: FAROL.lamp }),
   ],
 });

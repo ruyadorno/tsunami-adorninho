@@ -250,6 +250,16 @@ describe('what the later levels bring', () => {
     expect(surged.stats.closest).toBeLessThan(calm.stats.closest - 5);
   });
 
+  it('ends the warning of a surge he rides out on a board', () => {
+    const run = begin(level([{ kind: 'board', x: 120, y: 300 }], { surges: [{ at: 420, long: 1.5 }] }));
+    const seen: string[] = [];
+    for (let i = 0; i < 60 * 6; i++) {
+      step(run, IDLE);
+      for (const h of run.happened) if (h.what.startsWith('surge')) seen.push(h.what);
+    }
+    expect(seen).toEqual(['surge-warn', 'surge-end']);
+  });
+
   it('turns late on wet ground, and goes on turning after the button is let go', () => {
     const dry = begin(level());
     const wet = begin(level([], { rain: true }));

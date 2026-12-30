@@ -21,9 +21,10 @@ from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageDraw
 
+import farol
 import td_anims
 import topdown
-from mock_levels import cobble, cycle_lane, deck, house, lighthouse, pier, promenade, road, stairs, stone, tinted, towel
+from mock_levels import cobble, cycle_lane, deck, house, pier, promenade, road, stairs, stone, tinted, towel
 from mock_tsunami import (BAYER, FRAMES, SEA, C, V, atlas, bubble, crate, footprints, icon_picole, label, logo, noise, pickup, prop, rgb, sand,
                           shells, wave)
 
@@ -305,7 +306,6 @@ def things():
     got['pedalinho'] = pedalinho()
     got['board'] = surfboard()
     got['board-ride'] = surfboard(True)
-    got['farol'] = lighthouse()
     got['pao'] = pickup('pao')
     got['hibiscus'] = pickup('hibiscus')
     got['life'] = pickup('life')
@@ -449,20 +449,80 @@ def sea(h=60):
     return Image.fromarray(a.astype(np.uint8), 'RGB')
 
 
-def grass(g, y0, y1):
-    """The headland under the lighthouse: short grass, and a path worn up the middle of it."""
+FORK = 64        # how far before a garden the path begins to part
+
+
+def grass(g, y0, y1, gardens=()):
+    """The headland under the lighthouse: short grass, and a path worn up the middle of it, which parts to go round a walled garden."""
     w = g.shape[1]
     n = noise(w, y1 - y0, 7, y0 + 11)
+
+    def paths(y):
+        mid = w / 2 - 6 * math.sin(y / 23.0)
+        for a in gardens:
+            sides = [(lo + hi) / 2.0 for lo, hi in a['ways']]
+            if a['from'] - FORK <= y < a['from']:
+                f = (y - a['from'] + FORK) / float(FORK)
+                f = f * f * (3 - 2 * f)
+                return [(mid + (s - mid) * f, 13 - 3 * f) for s in sides]
+            if a['from'] <= y:
+                return [(s + 2 * math.sin(y / 19.0 + s), 10) for s in sides]
+        return [(mid, 13)]
+
     for y in range(y0, y1):
+        ways = paths(y)
         for x in range(w):
             g[y, x] = rgb('#5aa84a') if n[y - y0, x] < 0.55 else rgb('#6cbc58')
             if (x * 13 + y * 7) % 41 == 0:
                 g[y, x] = rgb('#3e8a3a')
             elif (x * 5 + y * 11) % 67 == 0:
                 g[y, x] = rgb('#a8e078')
-            if abs(x - w / 2 + 6 * math.sin(y / 23.0)) < 13 and n[y - y0, x] < 0.8:
+            if any(abs(x - c) < r for c, r in ways) and n[y - y0, x] < 0.8:
                 g[y, x] = rgb('#d8c088') if (x + y) % 3 else rgb('#c4a870')
     g[y0:y0 + 2, :] = rgb('#3e8a3a')
+
+
+def garden(g, a):
+    """The garden of the lighthouse: a low stone wall round it, and beds of hibiscus inside. The tower stands in the middle of it."""
+    ways = sorted(a['ways'])
+    x0, x1 = ways[0][1], ways[1][0]
+    y0, y1 = a['from'], min(g.shape[0], a['to'])
+    n = noise(x1 - x0, y1 - y0, 5, 31)
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            g[y, x] = rgb('#3f8f44') if n[y - y0, x - x0] < 0.5 else rgb('#4c9c4c')
+
+    def bush(cx, cy, r, flowers):
+        """A round bush seen from this camera: dark underneath, lit on top, and its shadow on the ground."""
+        for y in range(cy - r, cy + r + 3):
+            for x in range(cx - r - 1, cx + r + 2):
+                if not (0 <= x < g.shape[1] and 0 <= y < g.shape[0]):
+                    continue
+                d = math.hypot(x - cx, (y - cy) * 1.15)
+                if d > r + 0.5:
+                    if y > cy and math.hypot(x - cx, (y - cy - 2) * 1.15) <= r + 0.5:
+                        g[y, x] = g[y, x] * 0.7
+                    continue
+                if d > r - 0.6:
+                    g[y, x] = rgb('#143c28')
+                    continue
+                up = (cy - y) / float(r) + (x - cx) / float(r) * 0.35
+                g[y, x] = rgb('#58b050') if up > 0.45 else rgb('#3a8c44') if up > -0.2 else rgb('#236a38')
+                k = (x * 7 + y * 13 + cx) % 19
+                if flowers and d < r - 2 and k in (0, 7):
+                    g[y, x] = rgb(flowers[(x + y + cx) % len(flowers)])
+
+    # a hedge all round it, and hibiscus in beds inside
+    for x in range(x0 + 6, x1 - 2, 9):
+        bush(x, y0 + 6, 6, ())
+    for y in range(y0 + 14, y1 - 2, 9):
+        bush(x0 + 6, y, 6, ())
+        bush(x1 - 7, y, 6, ())
+    k = 0
+    for y in range(y0 + 26, y1 - 8, 24):
+        for x in range(x0 + 24 + (12 if (y - y0) // 24 % 2 else 0), x1 - 20, 24):
+            bush(x, y, 5, (('#f04a5a', '#ff9ab0'), ('#ffd04a', '#fff0a0'), ('#f04a5a', '#ffd04a'))[k % 3])
+            k += 1
 
 
 def market(g, y0, y1):
@@ -485,9 +545,14 @@ def ground_of(level):
         if t['kind'] == 'person' and t.get('doing') == 'sleep':
             towel(g, t['x'] - 15, t['y'] - 9, TOWELS[(k + level['n']) % len(TOWELS)])
     footprints(g, [(120, 110), (120, 150)])
+    gardens = [a for a in level.get('alleys', []) if a.get('garden')]
     for s in level['ground']:
-        if s['ground'] != 'sand':
+        if s['ground'] == 'grass':
+            grass(g, s['from'], min(L, s['to']), gardens)
+        elif s['ground'] != 'sand':
             GROUND[s['ground']](g, s['from'], min(L, s['to']))
+    for a in gardens:
+        garden(g, a)
     for h in level['houses']:
         house(g, h['x'], h['y'], h['w'], h['h'], h['k'])
     im = Image.fromarray(np.clip(g, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
@@ -553,14 +618,14 @@ def stickers():
     g = np.zeros((30, 30, 3))
     house(g, 0, 0, 30, 30, 2)
     roof = Image.fromarray(g.astype(np.uint8), 'RGB').convert('RGBA')
-    far = lighthouse().crop((0, 0, 34, 40))
+    far = farol.lantern(34, 40)
     wave_bit = wave_frames().crop((90, 40, 128, 84))
     made = [
         ('journey', '#fdefbf', [(body('run-2'), 1, 3)]),
         ('journey', '#7ad0f0', [(t['kiosk-coco'].crop((0, 0, 44, 46)), -2, 2)]),
         ('journey', '#ebe6d8', [(t['barraca-acai'].crop((8, 0, 52, 46)), -3, 0)]),
         ('journey', '#a89c92', [(roof, 4, 6)]),
-        ('journey', '#1c2468', [(far, 2, 2)]),
+        ('journey', '#1c2468', [(far, 2, 6)]),
         ('skill', '#fdefbf', [(head('banhista-cheer-1'), -2, 8), (head('menina-cheer-2'), 12, 8), (head('celebrate-2'), 5, 3)]),
         ('skill', '#f9e4ab', [(body('run-4'), 1, 0), (wave_bit.crop((0, 30, 38, 44)), 0, 0)]),
         ('skill', '#c8e6a8', [(body('celebrate-2'), 1, 2)]),
@@ -597,7 +662,7 @@ def save_atlas(sheet, data, name):
 
 
 if __name__ == '__main__':
-    want = sys.argv[1:] or ['him', 'people', 'things', 'wave', 'ground', 'stickers', 'title']
+    want = sys.argv[1:] or ['him', 'people', 'things', 'wave', 'ground', 'stickers', 'title', 'ending']
     if 'him' in want:
         names = [('%s-%d' % (a, i), os.path.join(FRAMES, '%s-%d.png' % (a, i))) for a in HIS for i in range(td_anims.ANIMS[a][0])]
         save_atlas(*grid(names), 'adorninho')
@@ -616,8 +681,16 @@ if __name__ == '__main__':
                 save(ground_of(level), 'scenery', 'level-%d.png' % level['n'])
         save(rain(), 'scenery', 'rain.png')
         save(beam(), 'scenery', 'beam.png')
+        tower, lights = farol.farol()
+        save(tower, 'scenery', 'farol.png')
+        save(lights, 'scenery', 'farol-lights.png')
     if 'stickers' in want:
         save(stickers(), 'sprites', 'stickers.png')
+    if 'ending' in want:
+        # after the sheets: the pictures of the ending have the game's people in them
+        import ending
+        for k, im in enumerate(ending.pictures()):
+            save(im.convert('RGB'), 'scenery', 'ending-%d.png' % (k + 1))
     if 'title' in want:
         for lang in ('en', 'pt', 'fr'):
             save(logo(lang), 'scenery', 'title-logo.png' if lang == 'en' else 'title-logo-%s.png' % lang)

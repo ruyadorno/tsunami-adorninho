@@ -543,6 +543,7 @@ function touch(run: Run): void {
         if (onGround && over(t, 9, 7, run.x, run.y)) {
           run.gone[i] = true;
           run.surf = SURF.time;
+          if (run.surge > 0) run.happened.push({ what: 'surge-end' });
           run.surge = 0;
           run.stats.surfs += 1;
           run.happened.push({ what: 'board', thing: i }, { what: 'surf' });
@@ -587,7 +588,7 @@ export function spent(waveY: number, level: Level, behind: number, dt: number): 
 /** One step of the wave, and of whoever it reaches. */
 function chase(run: Run): void {
   const dt = STEP;
-  const surges = run.level.surges ?? [];
+  const surges = run.broken ? [] : (run.level.surges ?? []);
   surges.forEach((s, k) => {
     if (!run.warned[k] && run.y >= s.at - RUN.speed * SURGE.warn) {
       run.warned[k] = true;
@@ -595,7 +596,11 @@ function chase(run: Run): void {
     }
     if (!run.surged[k] && run.y >= s.at) {
       run.surged[k] = true;
-      if (run.surf > 0) return;
+      // On a board he rides it out: what was announced is over without having come.
+      if (run.surf > 0) {
+        run.happened.push({ what: 'surge-end' });
+        return;
+      }
       run.surge = s.long;
       run.happened.push({ what: 'surge' });
     }
@@ -605,6 +610,9 @@ function chase(run: Run): void {
     // High ground ahead: the wall of water comes down, and what is left of it reaches nobody.
     run.broken = true;
     run.kept = gapOf(run);
+    // A surge that is on, or only announced, is over with the wave.
+    if (run.surge > 0 || run.warned.some((w, k) => w && !run.surged[k])) run.happened.push({ what: 'surge-end' });
+    run.surged = run.warned.map((w, k) => w || run.surged[k] === true);
     run.surge = 0;
     run.frozen = 0;
     if (run.surf > 0) {

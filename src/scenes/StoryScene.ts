@@ -3,10 +3,8 @@ import { music } from '../audio/music';
 import { sfx } from '../audio/sfx';
 import { THEME } from '../audio/songs';
 import { VIEW } from '../config';
-import { WHO } from '../game/level';
 import { fill } from '../game/words';
 import { intents } from '../input/intents';
-import { levelByNumber } from '../levels';
 import { storage } from '../storage';
 import { STR } from '../strings';
 import { type ViewCamera, fitCamera } from '../view';
@@ -25,11 +23,10 @@ export interface StoryData {
 
 /** How fast the words are written, in letters a second. */
 const LETTERS = 38;
-const NIGHT = 0x8c9cf0;
 
 /**
- * The story, three pictures at a time, each staged with the game's own pictures: how the day
- * begins, before the first game, and how it ends at the lighthouse, after the last level.
+ * The story, a picture a line: how the day begins, before the first game, staged with the game's
+ * own pictures, and how it ends at the lighthouse, after the last level, in pictures painted for it.
  */
 export class StoryScene extends Phaser.Scene {
   private view!: ViewCamera;
@@ -174,44 +171,9 @@ export class StoryScene extends Phaser.Scene {
     }
   }
 
+  /** The ending is painted: a picture for each of its lines (tools/art/ending.py). */
   private ending(page: number): void {
-    const level = levelByNumber(12);
-    const deck = level.finish + 62;
-    this.camTop = level.finish - 96;
-    this.sea(12, level.finish - 20 + page * 2, 0x9cb0f4);
-    this.thing('farol', 196, level.finish + 70).setTint(0xdfe4ff);
-    this.thing('flag', 24, level.finish + 50).setTint(NIGHT);
-    const crowd = Math.max(2, Math.min(WHO.length, this.people));
-    for (let k = 0; k < crowd; k++) {
-      const side = k % 2 === 0 ? -1 : 1;
-      const x = VIEW / 2 + side * (24 + Math.floor(k / 2) * 21) - 14;
-      const y = deck - Math.floor(k / 2) * 4;
-      const who = WHO[k]!;
-      const one = this.thing(`${who}-cheer-0`, x, y, 'people').setTint(NIGHT);
-      this.moving.push((time) => one.setFrame(page === 0 ? `${who}-idle` : `${who}-cheer-${(Math.floor(time / 110) + k * 2) % 6}`));
-    }
-    const him = this.thing('celebrate-0', VIEW / 2 - 14, deck + 6, 'adorninho').setTint(NIGHT);
-    this.moving.push((time) => him.setFrame(page === 0 ? `idle-${Math.floor(time / 180) % 4}` : `celebrate-${Math.floor(time / 110) % 6}`));
-    this.thing('caramelo-0', 60, deck + 10).setTint(NIGHT);
-    if (page >= 1) {
-      // Whoever the water took along arrives on it, none the worse.
-      for (const [k, x] of [48, 120, 182].entries()) {
-        const bed = this.put(this.add.image(x, 0, 'things', 'colchao').setDepth(DEPTH.afloat).setTint(NIGHT));
-        const who = WHO[(k * 3 + 1) % WHO.length]!;
-        const rider = this.put(this.add.image(x, 0, 'people', `${who}-cheer-0`).setOrigin(0.5, FEET).setDepth(DEPTH.afloat + 1).setTint(NIGHT));
-        this.moving.push((time) => {
-          const y = this.waveY - 24 - k * 6 + Math.sin(time / 260 + x) * 2;
-          bed.setY(Math.round(y));
-          rider.setY(Math.round(y + 3)).setFrame(`${who}-cheer-${(Math.floor(time / 130) + k) % 6}`);
-        });
-      }
-    }
-    if (page >= 2) {
-      for (let k = 0; k < 7; k++) {
-        const pao = this.put(this.add.image(40 + k * 27, 0, 'things', 'pao').setDepth(DEPTH.calls));
-        this.moving.push((time) => pao.setY(deck - 44 + Math.round(Math.sin(time / 240 + k) * 3) - (k % 2) * 8));
-      }
-    }
-    this.put(this.add.rectangle(0, this.camTop, VIEW, VIEW, 0x060a30, 0.22).setOrigin(0, 0).setDepth(DEPTH.calls - 21));
+    this.camTop = 0;
+    this.put(this.add.image(0, 0, `ending-${page + 1}`).setOrigin(0, 0).setDepth(DEPTH.ground));
   }
 }
