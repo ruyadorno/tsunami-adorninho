@@ -18,6 +18,7 @@ import numpy as np
 from PIL import Image
 
 import adorninho as A
+import caramelo
 import farol
 import td_anims
 import topdown
@@ -466,7 +467,7 @@ def picture_3():
                             (50, 168, 'salvavidas', 'cheer-2')):
         stand(im, someone(who, what, NIGHT), x, y, FEET)
     stand(im, someone('adorninho', 'celebrate-2', (0.66, 0.7, 0.98)), 98, 172, FEET)
-    stand(im, lit(frame('things', 'caramelo-0'), NIGHT), 150, 172)
+    stand(im, lit(frame('things', 'caramelo-sit-1'), NIGHT), 150, 172 + caramelo.FOOT)
     return im
 
 
@@ -518,7 +519,7 @@ def picture_4():
                             (22, 170, 'surfista', 'cheer-4'), (226, 172, 'salvavidas', 'cheer-5'), (60, 174, 'banhista', 'cheer-1'), (188, 174, 'vendedor', 'cheer-2')):
         stand(im, someone(who, what, warm), x, y, FEET)
     stand(im, someone('adorninho', 'celebrate-2', warm), 121, 150, FEET)
-    stand(im, lit(frame('things', 'caramelo-0'), warm), 160, 174)
+    stand(im, lit(frame('things', 'caramelo-sit-0'), warm), 162, 168 + caramelo.FOOT)
     return im
 
 

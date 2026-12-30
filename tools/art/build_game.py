@@ -21,6 +21,7 @@ from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageDraw
 
+import caramelo
 import farol
 import td_anims
 import topdown
@@ -280,8 +281,7 @@ def things():
     got['cart'] = prop('cart-0')
     for name in ('bola-0', 'bola-1', 'cone', 'barrier', 'hydrant', 'vendor-table', 'plant', 'wet-sign', 'banca', 'bus-stop', 'feira-sign'):
         got[name] = atlas('objects')[name]
-    for k in range(4):
-        got['caramelo-%d' % k] = atlas('objects')['caramelo-%d' % k]
+    got.update(caramelo.frames(FRAMES))   # the dog is this game's own (caramelo.py): his trot, and sitting
     cars = atlas('vehicles-dawn')
     for ours, theirs in (('fusca-blue', 'fusca:blue'), ('fusca-yellow', 'fusca:yellow'), ('kombi-green', 'kombi:green'), ('kombi-red', 'kombi:red'),
                          ('hatch-white', 'hatch:white'), ('hatch-red', 'hatch:red'), ('pickup-red', 'pickup:red'), ('coach', 'coach:litoral'), ('buggy', 'fusca-bare:yellow')):
@@ -620,6 +620,8 @@ def stickers():
     roof = Image.fromarray(g.astype(np.uint8), 'RGB').convert('RGBA')
     far = farol.lantern(34, 40)
     wave_bit = wave_frames().crop((90, 40, 128, 84))
+    dog = caramelo.frames(FRAMES)['caramelo-sit-1']
+    dog = dog.crop(dog.getbbox())
     made = [
         ('journey', '#fdefbf', [(body('run-2'), 1, 3)]),
         ('journey', '#7ad0f0', [(t['kiosk-coco'].crop((0, 0, 44, 46)), -2, 2)]),
@@ -637,7 +639,7 @@ def stickers():
         ('collection', '#fdefbf', [(hib, 3, 15), (hib, 19, 15), (hib, 11, 4)]),
         ('collection', '#6cbc58', [(hib, 2, 2), (hib, 20, 2), (hib, 11, 11), (hib, 2, 20), (hib, 20, 20)]),
         ('collection', '#f4d898', [(pao.resize((pao.width * 2, pao.height * 2), Image.NEAREST), 19 - pao.width, 19 - pao.height)]),
-        ('secret', '#fdefbf', [(obj['caramelo-0'], 5, 11)]),
+        ('secret', '#fdefbf', [(dog, (STICKER - dog.width) // 2, (STICKER - dog.height) // 2 + 1)]),
         ('secret', '#f0c810', [(body('salvavidas-idle'), 1, 2)]),
         ('secret', '#34b860', [(atlas('objects')['flag-pair'].crop((0, 0, 25, 30)), 8, 4), (life, 19 - life.width // 2, 22)]),
         ('secret', '#2cb8d8', [(wave_bit, 0, -6), (t['colchao'], 2, 20)]),

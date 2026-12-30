@@ -13,6 +13,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw
 
+import caramelo
 import td_anims
 import topdown
 from mock_tsunami import (BAYER, C, OUT, V, Screen, atlas, bubble, coins, crate, footprints, frame, icon_board, icon_chinelo,
@@ -364,6 +365,13 @@ def someone(who, kind='idle', i=0):
     return frame('%s-%s' % (who, kind), i, pose=pose)
 
 
+def dog(name):
+    """Caramelo, cut to what there is of him, his near paws on the bottom edge."""
+    from mock_tsunami import FRAMES
+    im = caramelo.frames(FRAMES)[name]
+    return im.crop(im.getbbox())
+
+
 def place(S, im, x, y, lift=0):
     shade(S.a, x, y - 1, 9 - min(lift, 12) / 4, 3.5 - min(lift, 12) / 8)
     S.things.append((y, im, int(round(x - 36)), int(round(y - topdown.FEET_ROW - lift))))
@@ -636,7 +644,7 @@ def level_10():
     S.stand(prop('crates-3'), 214, 900, shadow=(10, 3))
     S.stand(prop('bucket'), 110, 890, shadow=(7, 2))
     coins(S, [(130, 920), (126, 940), (118, 958), (112, 976)])
-    S.stand(obj['caramelo-1'], 112, 1080, shadow=(9, 2))
+    S.stand(dog('caramelo-sit-0'), 112, 1080, shadow=(9, 2))
     S.stand(prop('varal'), 122, 1206)
     S.stand(obj['plant'], 84, 1154, shadow=(6, 2)); S.stand(obj['plant'], 160, 1114, shadow=(6, 2))
     coins(S, [(120, 1034), (120, 1054), (122, 1244), (122, 1264)])
@@ -646,7 +654,7 @@ def level_10():
     coins(S, [(186, 1324), (186, 1354), (186, 1384), (186, 1494), (186, 1524)])
     place(S, someone('menina', 'selfie'), 190, 1454)
     S.stand(prop('table-red'), 192, 1660, shadow=(24, 4))
-    S.stand(obj['caramelo-2'], 60, 1650, shadow=(9, 2))
+    S.stand(dog('caramelo-sit-1'), 60, 1650, shadow=(9, 2))
     coins(S, [(124, 1610), (124, 1634), (124, 1658)])
     S.stand(prop('placa-mare'), 112, 1796)
     S.stand(bubble(icon_picole(), '#7ae3d4'), 126, 1930, shadow=(8, 2), lift=5)

@@ -143,7 +143,7 @@ export class StoryScene extends Phaser.Scene {
       this.thing('surfista-sleep', 160, 420, 'people');
       this.thing('castle-big', 120, 446);
       this.thing('turista-selfie', 40, 440, 'people');
-      this.thing('caramelo-0', 206, 452);
+      this.thing('caramelo-sit-0', 206, 457);
       const him = this.thing('idle-0', 120, 404, 'adorninho');
       this.moving.push((time) => him.setFrame(`idle-${Math.floor(time / 180) % 4}`));
     } else if (page === 1) {

@@ -109,8 +109,13 @@ const PRESSES: Readonly<Record<Lesson, readonly Intent[]>> = {
   board: [],
   alley: [],
 };
-/** Caramelo is in the pictures of the things, seen from the side, and everybody else among the people. */
+/** Caramelo is in the pictures of the things (tools/art/caramelo.py), going the viewer's right, and everybody else among the people. */
 const DOG = 'caramelo';
+/** Rows of his pictures under the ground at his middle: his near paws are nearer the viewer (FOOT in tools/art/caramelo.py). */
+const DOG_FOOT = 5;
+/** His pictures: a trot of this many frames, and sitting with his tail going, which has two. */
+const DOG_TROT = 6;
+const DOG_SITS = 'caramelo-sit-0';
 /** Below this many metres of gap he looks over his shoulder, and the alarm sounds once. */
 const CLOSE = 6;
 /** How long after the wave got him the level starts again. */
@@ -139,6 +144,8 @@ export class GameScene extends Phaser.Scene {
   private shown: Array<Shown | undefined> = [];
   private behind = new Map<number, Behind>();
   private afloat: Afloat[] = [];
+  /** Where the ground is in Caramelo's pictures, as the people's FEET is in theirs. */
+  private dogFeet = 1;
   private standing: Standing[] = [];
   /** How long the last frame took, in seconds. */
   private tick = 0;
@@ -214,6 +221,7 @@ export class GameScene extends Phaser.Scene {
     this.shown = [];
     this.behind = new Map();
     this.afloat = [];
+    this.dogFeet = 1 - DOG_FOOT / this.textures.getFrame('things', DOG_SITS).height;
     this.standing = standingOf(this.level);
     this.walls = [];
     this.card = undefined;
@@ -483,7 +491,7 @@ export class GameScene extends Phaser.Scene {
       case 'board':
         return { thing, main: at('board', thing.y + 14), shadow: this.add.image(thing.x + 2, thing.y + 13, 'things', 'shadow').setScale(0.9, 1.6) };
       case 'person':
-        if (thing.who === DOG) return { thing, main: at('caramelo-0', thing.y + 2), shadow: this.add.image(thing.x, thing.y + 1, 'things', 'shadow') };
+        if (thing.who === DOG) return { thing, main: this.add.image(thing.x, thing.y, 'things', DOG_SITS).setOrigin(0.5, this.dogFeet), shadow: this.add.image(thing.x, thing.y + 1, 'things', 'shadow') };
         return { thing, main: this.add.image(thing.x, thing.y, 'people', `${thing.who}-${thing.doing}`).setOrigin(0.5, FEET) };
       case 'mover': {
         const frame = (thing.frames ?? 2) > 1 ? `${thing.sprite}-0` : thing.sprite;
@@ -631,7 +639,7 @@ export class GameScene extends Phaser.Scene {
     const { who, x, y } = s.thing;
     this.hide(i);
     const shadow = this.add.image(x, y, 'things', 'shadow');
-    const sprite = who === DOG ? this.add.sprite(x, y, 'things', 'caramelo-0').setOrigin(0.5, 1) : this.add.sprite(x, y, 'people', `${who}-run-0`).setOrigin(0.5, FEET);
+    const sprite = who === DOG ? this.add.sprite(x, y, 'things', 'caramelo-0').setOrigin(0.5, this.dogFeet) : this.add.sprite(x, y, 'people', `${who}-run-0`).setOrigin(0.5, FEET);
     sprite.setTint(this.light);
     if (who === DOG) sfx('bark');
     this.behind.set(i, { who, sprite, shadow, wasX: x, fromX: x, fromY: y, blend: 1, x, y });
@@ -874,14 +882,14 @@ export class GameScene extends Phaser.Scene {
       let x = at.x;
       let y = at.y;
       const dog = b.who === DOG;
-      let frame = dog ? `caramelo-${(Math.floor(time / 90) + k) % 4}` : frameOfFollower(b.who, at, run.t, k);
+      let frame = dog ? `caramelo-${(Math.floor(time / 70) + k) % DOG_TROT}` : frameOfFollower(b.who, at, run.t, k);
       if (ended) {
         const side = k % 2 === 0 ? -1 : 1;
         const spot = { x: VIEW / 2 + side * (26 + Math.floor(k / 2) * 22), y: level.finish + 56 - Math.floor(k / 2) * 4 };
         x = b.fromX + (spot.x - b.fromX) * ease;
         y = b.fromY + (spot.y - b.fromY) * ease;
         if (!dog) frame = walk < 1 ? `${b.who}-run-${(Math.floor(time / 70) + k * 3) % 8}` : `${b.who}-cheer-${(Math.floor(time / 110) + k * 2) % 6}`;
-        else if (walk >= 1) frame = `caramelo-${Math.floor(time / 260) % 2}`;
+        else if (walk >= 1) frame = `caramelo-sit-${Math.floor(time / 220) % 2}`;
       } else {
         // Whoever has just got up runs in from where they were.
         b.blend = Math.max(0, b.blend - STEP * 3);
@@ -892,7 +900,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (dog && Math.abs(x - b.wasX) > 0.4) b.sprite.setFlipX(x < b.wasX);
       b.wasX = x;
-      b.sprite.setFrame(frame).setPosition(Math.round(x), Math.round(y - (ended ? 0 : at.z) + (dog ? 2 : 0))).setDepth(DEPTH.over + y);
+      b.sprite.setFrame(frame).setPosition(Math.round(x), Math.round(y - (ended ? 0 : at.z))).setDepth(DEPTH.over + y);
       b.shadow.setPosition(Math.round(x), Math.round(y)).setDepth(DEPTH.over + y - 0.5);
     });
 
@@ -951,7 +959,7 @@ export class GameScene extends Phaser.Scene {
         s.main.y = t.y + 4 + Math.round(Math.sin(time / 240 + t.y / 9) * 1.5) - 2;
       } else if (t.kind === 'person' && wet) {
         // Nobody is left behind: whoever he did not wake is picked up by the water.
-        const sprite = t.who === DOG ? this.add.image(t.x, t.y, 'things', 'caramelo-0').setOrigin(0.5, 1) : this.add.image(t.x, t.y, 'people', `${t.who}-cheer-0`).setOrigin(0.5, FEET);
+        const sprite = t.who === DOG ? this.add.image(t.x, t.y, 'things', DOG_SITS).setOrigin(0.5, this.dogFeet) : this.add.image(t.x, t.y, 'people', `${t.who}-cheer-0`).setOrigin(0.5, FEET);
         sprite.setTint(this.light);
         this.hide(i);
         this.float(sprite, t.x);

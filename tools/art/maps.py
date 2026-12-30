@@ -11,6 +11,8 @@ import sys
 
 from PIL import Image
 
+import caramelo
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(HERE, '..', '..', 'public', 'assets')
 FEET = 65
@@ -29,8 +31,8 @@ def picture(level, things, people):
         kind = t['kind']
         if kind == 'person':
             if t['who'] == 'caramelo':
-                s = things['caramelo-0']
-                im.alpha_composite(s, (t['x'] - s.width // 2, t['y'] - s.height))
+                s = things['caramelo-sit-0']
+                im.alpha_composite(s, (t['x'] - s.width // 2, t['y'] + caramelo.FOOT - s.height))
             else:
                 s = people['%s-%s' % (t['who'], t['doing'])]
                 im.alpha_composite(s, (t['x'] - 36, t['y'] - FEET))
