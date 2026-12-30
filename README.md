@@ -39,6 +39,7 @@ of tips and `?scene=Story&tale=ending` a scene), and `?lang=pt` or `?lang=fr` pi
 - `src/ui/`, `src/input/`, `src/audio/` and `index.html` are the console: the frame, the displays, the three buttons, the pause menu, the share sheet and its postcards, and the synthesized sound, as in Escape. The tunes are this game's own (`src/audio/songs/tsunami.ts`): a frevo, a samba, a baião, a coco and a maracatu.
 - `src/tuning.ts` has every speed, height and timing window, and `src/strings/` every word in English, Portuguese and French.
 - `tools/art/build_game.py` paints what the game loads into `public/assets`.
+- `public/manifest.webmanifest` and the icons beside it are what make the page an app a phone can install, as in the other Adorninho games: his face for a browser tab, and all of him running from the wave for a home screen (`tools/art/icons.py`).
 
 ## Making or changing a level
 
@@ -64,6 +65,7 @@ FUGA=../fuga-de-adorninho python3 tools/art/mock_tsunami.py   # the mock screens
 FUGA=../fuga-de-adorninho python3 tools/art/mock_levels.py    # the moves card, three whole levels as maps, the board, the start card and the finish count
 node tools/art/console_shots.cjs                   # each mock screen inside the Escape game's frame (needs that game's dev server on port 5199, and Playwright)
 FUGA=../fuga-de-adorninho python3 tools/art/build_game.py     # what the game loads: the sprite sheets, the wave, the ground of each level, the title, the ending
+python3 tools/art/icons.py                         # the page's icons, from his sheet and the wave's painter: run it again after he or the wave changes
 ```
 
 - `tools/art/topdown.py` adds a heading, a head turn, a lean and a somersault to an Escape pose and renders it from the new camera.

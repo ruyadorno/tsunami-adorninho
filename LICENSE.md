@@ -34,7 +34,7 @@ All rights reserved. You may play the game, build and run it on your own devices
 
 The content is everything that is not listed here as code or as third-party material. Today that is:
 
-- `public/`, apart from the file and the fonts named elsewhere on this page: the sprites, the scenery, the frame
+- `public/`, apart from the file and the fonts named elsewhere on this page: the sprites, the scenery, the frame, the icons and the manifest of the installed game
 - `docs/`: the pictures of the design
 - `src/audio/songs/`: the music
 - `src/levels/`: the levels
