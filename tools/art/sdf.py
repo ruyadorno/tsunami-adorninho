@@ -24,8 +24,37 @@ class Scene:
     def ell(self, c, radii, yaw, mat, group=None, k=0.0):
         self.prims.append(('e', (np.array(c, float), np.array(radii, float), float(yaw)), mat, group or object(), k))
 
+    def box(self, c, half, r, mat, group=None, k=0.0, front=0.0, back=0.0, tuck=0.0):
+        """
+        A box with round edges, its sides along the axes. `front` and `back` lean its two ends
+        in as it goes up (units of x for each unit of y), and `tuck` leans both of its sides in:
+        the cabin of a car.
+        """
+        self.prims.append(('b', (np.array(c, float), np.array(half, float), float(r), float(front), float(back), float(tuck)), mat, group or object(), k))
+
+    def wheel(self, c, radius, half, r, mat, group=None, k=0.0):
+        """A disc standing on its edge, its axle along z, with a round shoulder: a tyre, a hub."""
+        self.prims.append(('w', (np.array(c, float), float(radius), float(half), float(r)), mat, group or object(), k))
+
     def _prim_d(self, prim, p):
         kind, prm = prim[0], prim[1]
+        if kind == 'b':
+            c, hf, r, front, back, tuck = prm
+            q = p - c
+            t = np.clip(q[..., 1] + hf[1], 0, 2 * hf[1])     # how far up the box
+            lo, hi = -hf[0] + back * t, hf[0] - front * t
+            qx = np.abs(q[..., 0] - (lo + hi) / 2) - ((hi - lo) / 2 - r)
+            qy = np.abs(q[..., 1]) - (hf[1] - r)
+            qz = np.abs(q[..., 2]) - (hf[2] - tuck * t - r)
+            out = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2)
+            d = out + np.minimum(np.maximum(qx, np.maximum(qy, qz)), 0) - r
+            return d / np.sqrt(1 + max(front, back, tuck) ** 2)
+        if kind == 'w':
+            c, radius, hf, r = prm
+            q = p - c
+            a = np.sqrt(q[..., 0] ** 2 + q[..., 1] ** 2) - (radius - r)
+            b = np.abs(q[..., 2]) - (hf - r)
+            return np.sqrt(np.maximum(a, 0) ** 2 + np.maximum(b, 0) ** 2) + np.minimum(np.maximum(a, b), 0) - r
         if kind == 'e':
             c, r, a = prm
             q = p - c; ca, sa = np.cos(a), np.sin(a)

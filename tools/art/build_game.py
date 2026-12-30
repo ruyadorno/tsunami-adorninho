@@ -5,7 +5,7 @@ The pictures the game itself loads, into public/assets.
 
 - sprites/adorninho.png, .json   every frame of his moves (td_anims.py), 72 by 72, feet at row 65
 - sprites/people.png, .json      the people of the line: running, copying a jump and a flip, cheering, and as he finds them
-- sprites/things.png, .json      what stands on a level. The beach's furniture is the Escape game's, as a stand-in
+- sprites/things.png, .json      what stands on a level and what drives across it. The beach's furniture is the Escape game's, as a stand-in
 - sprites/wave.png               the wave, eight frames one under the other with a gap of two rows, see-through where the ground shows
 - sprites/wash.png               the wave breaking at the end of a level, and the low water that goes on from there
 - scenery/sea.png                the water behind the wave's crest, a tile
@@ -25,6 +25,7 @@ import caramelo
 import farol
 import td_anims
 import topdown
+import vehicles
 from mock_levels import cobble, cycle_lane, deck, house, pier, promenade, road, stairs, stone, tinted, towel
 from mock_tsunami import (BAYER, FRAMES, SEA, C, V, atlas, bubble, crate, footprints, icon_picole, label, logo, noise, pickup, prop, rgb, sand,
                           shells, wave)
@@ -378,10 +379,7 @@ def things():
     for name in ('bola-0', 'bola-1', 'cone', 'barrier', 'hydrant', 'vendor-table', 'plant', 'wet-sign', 'banca', 'bus-stop', 'feira-sign'):
         got[name] = atlas('objects')[name]
     got.update(caramelo.frames(FRAMES))   # the dog is this game's own (caramelo.py): his trot, and sitting
-    cars = atlas('vehicles-dawn')
-    for ours, theirs in (('fusca-blue', 'fusca:blue'), ('fusca-yellow', 'fusca:yellow'), ('kombi-green', 'kombi:green'), ('kombi-red', 'kombi:red'),
-                         ('hatch-white', 'hatch:white'), ('hatch-red', 'hatch:red'), ('pickup-red', 'pickup:red'), ('coach', 'coach:litoral'), ('buggy', 'fusca-bare:yellow')):
-        got[ours] = cars[theirs]
+    got.update(vehicles.frames(FRAMES))   # the traffic is this game's own too (vehicles.py): wheels that go round, somebody at the wheel
     # The flag of Brazil on its pole: the Escape game's pair of flags without the second one.
     got['flag'] = atlas('objects')['flag-pair'].crop((0, 0, 25, 94))
     got['crate-wood'] = crate('wood')
@@ -719,7 +717,7 @@ def stickers():
 
     t = {name: prop(name) for name in ('parasol-red', 'kiosk-coco', 'barraca-acai', 'coqueiro', 'colchao')}
     obj = atlas('objects')
-    cars = atlas('vehicles-dawn')
+    fusca = vehicles.frames(FRAMES, ['fusca-yellow'])['fusca-yellow-0']
     hib, pao, life = pickup('hibiscus'), pickup('pao'), pickup('life')
     roof = Image.new('RGBA', (30, 30), (0, 0, 0, 0))
     g = np.zeros((30, 30, 3))
@@ -740,7 +738,7 @@ def stickers():
         ('skill', '#7ad0f0', [(body('flip-3', (14, 4, 58, 48)).resize((36, 36), Image.NEAREST), 1, 1)]),
         ('skill', '#ffd83c', [(body('spin-r-2'), 1, 1)]),
         ('skill', '#2a2058', [(word('x5', '#ffd23a'), 0, 13)]),
-        ('skill', '#56546a', [(cars['fusca:blue'].crop((16, 0, 60, 38)), -3, 12), (body('flip-4').resize((24, 24), Image.NEAREST), 7, 0)]),
+        ('skill', '#56546a', [(fusca.crop((20, 0, 68, 32)), -5, 17), (body('flip-4').resize((24, 24), Image.NEAREST), 7, -3)]),
         ('skill', '#2cb8d8', [(surfboard(True), 2, 24), (body('run-rr-1'), 1, -4)]),
         ('collection', '#fdefbf', [(hib, 3, 15), (hib, 19, 15), (hib, 11, 4)]),
         ('collection', '#6cbc58', [(hib, 2, 2), (hib, 20, 2), (hib, 11, 11), (hib, 2, 20), (hib, 20, 20)]),

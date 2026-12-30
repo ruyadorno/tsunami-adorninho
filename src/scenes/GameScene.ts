@@ -522,7 +522,9 @@ export class GameScene extends Phaser.Scene {
       case 'mover': {
         const frame = (thing.frames ?? 2) > 1 ? `${thing.sprite}-0` : thing.sprite;
         const wide = thing.rx > 12;
-        const shadow = this.add.image(thing.x, thing.y + thing.ry, 'things', wide ? 'shadow-big' : 'shadow').setScale(wide ? thing.rx / 20 : thing.rx / 9, 1);
+        // A car is seen from a little above, as everybody is: its shadow lies under all four of its wheels.
+        const car = thing.rx > 24;
+        const shadow = this.add.image(thing.x, thing.y + (car ? 1 : thing.ry), 'things', wide ? 'shadow-big' : 'shadow').setScale(wide ? (thing.rx + (car ? 3 : 0)) / 20 : thing.rx / 9, car ? 1.5 : 1);
         return { thing, main: this.add.sprite(thing.x, thing.y + thing.ry - (thing.fly === undefined ? 0 : LIFT), 'things', frame).setOrigin(0.5, 1), shadow };
       }
       case 'thrown':

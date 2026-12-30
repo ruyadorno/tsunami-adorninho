@@ -56,12 +56,12 @@ const SIZE: Readonly<Record<string, readonly [rx: number, ry: number, h: number]
   bike: [17, 4, 26],
   gush: [26, 5, 9],
   motoboy: [17, 5, 26],
-  fusca: [31, 6, 26],
-  buggy: [31, 6, 24],
-  hatch: [31, 6, 26],
-  kombi: [35, 7, 30],
-  pickup: [44, 7, 28],
-  coach: [82, 9, 60],
+  fusca: [37, 6, 26],
+  buggy: [37, 6, 24],
+  hatch: [37, 6, 26],
+  kombi: [42, 7, 30],
+  pickup: [50, 7, 28],
+  coach: [88, 9, 60],
   // what the wave throws
   'parasol-orange': [15, 6, 13],
   colchao: [17, 5, 5],
@@ -135,20 +135,24 @@ export function walker(sprite: string, y: number, from: number, to: number, spee
 
 /** The people of the cycle lane: who is on which bicycle, by the colour of its frame. */
 const BIKES = ['bike-red', 'bike-teal', 'bike-yellow'] as const;
-const BIKE_FRAMES = 4;
+/** The buggies of the sand, by their paint: one for each way across. */
+const BUGGIES = ['buggy-green', 'buggy-orange'] as const;
+/** How many pictures whatever drives has: pedals going round, a buggy bouncing on the sand, and for the rest their wheels turning. */
+const DRIVING: Readonly<Record<string, number>> = { bike: 4, buggy: 4 };
+const WHEELS = 2;
 
 /**
  * Something that drives across and comes round again: to the right with a speed above zero, to
  * the left below it. `ahead` is how far along its lap it starts, so that two in a lane keep apart.
- * A bicycle with no `look` of its own gets a rider by where and how fast it goes.
+ * A bicycle with no `look` of its own gets a rider by where and how fast it goes, and a buggy its
+ * paint by which way it goes.
  */
 export function driver(sprite: string, y: number, speed: number, ahead = 0, look?: string): Thing {
   const [rx, ry, h] = size(sprite);
   const from = speed > 0 ? -rx - 10 : 250 + rx;
   const to = speed > 0 ? 250 + rx : -rx - 10;
-  const bike = sprite === 'bike';
-  const shown = look ?? (bike ? BIKES[Math.abs(Math.round(y / 16 + speed / 4 + ahead / 30)) % BIKES.length]! : sprite);
-  return { kind: 'mover', sprite: shown, x: from + Math.sign(speed) * ahead, y, from, to, speed: Math.abs(speed), rx, ry, h, loop: true, frames: bike ? BIKE_FRAMES : 1 };
+  const own = sprite === 'bike' ? BIKES[Math.abs(Math.round(y / 16 + speed / 4 + ahead / 30)) % BIKES.length]! : sprite === 'buggy' ? BUGGIES[speed > 0 ? 0 : 1] : sprite;
+  return { kind: 'mover', sprite: look ?? own, x: from + Math.sign(speed) * ahead, y, from, to, speed: Math.abs(speed), rx, ry, h, loop: true, frames: DRIVING[sprite] ?? WHEELS };
 }
 
 /**
