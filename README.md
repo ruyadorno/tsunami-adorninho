@@ -39,7 +39,7 @@ of tips and `?scene=Story&tale=ending` a scene), and `?lang=pt` or `?lang=fr` pi
 - `src/ui/`, `src/input/`, `src/audio/` and `index.html` are the console: the frame, the displays, the three buttons, the pause menu, the share sheet and its postcards, and the synthesized sound, as in Escape. The tunes are this game's own (`src/audio/songs/tsunami.ts`): a frevo, a samba, a baião, a coco and a maracatu.
 - `src/tuning.ts` has every speed, height and timing window, and `src/strings/` every word in English, Portuguese and French.
 - `tools/art/build_game.py` paints what the game loads into `public/assets`.
-- `public/manifest.webmanifest` and the icons beside it are what make the page an app a phone can install, as in the other Adorninho games: his face for a browser tab, and all of him running from the wave for a home screen (`tools/art/icons.py`).
+- `public/manifest.webmanifest` and the icons beside it are what make the page an app a phone can install, as in the other Adorninho games: his smile for a browser tab, and all of him running with the wave behind him for a home screen (`tools/art/icons.py`).
 
 ## Making or changing a level
 

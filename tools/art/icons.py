@@ -8,8 +8,8 @@ As in the other Adorninho games they are put together from the game's own pictur
 change when he does: the sand and the wave are painted by the game's painters at the icon's
 size, and he is a frame of his sheet (public/assets/sprites/adorninho.png, build_game.py him).
 
-- favicon.png             his face with the wave behind it, 32 game pixels shown at 64
-- apple-touch-icon.png    him running with the wave at his heels, 64 game pixels shown at 180
+- favicon.png             his smile with the wave behind it, 32 game pixels shown at 64
+- apple-touch-icon.png    him running, happy, with the wave behind him, 64 game pixels shown at 180
 - icon-192.png, icon-512.png   the same, for manifest.webmanifest
 """
 import json
@@ -24,6 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(HERE, '..', '..', 'public')
 SPRITES = os.path.join(PUBLIC, 'assets', 'sprites')
 APP = 64
+# The frame of his sheet on both icons: the run straight at the viewer, both eyes and the smile in view.
+POSE = 'run-0'
 
 
 def him(name):
@@ -45,12 +47,13 @@ def beach(side, top, height, t, seed):
 def app_icon():
     """
     The app's icon, 64 pixels square: Adorninho at the size he has in the game, running towards
-    whoever holds the phone with his arms in the air, and the wave right behind him. The wave is
-    half as tall as the game's, so that the sea, the crest, the face, the white water and the
-    sand he runs on all fit behind him.
+    whoever holds the phone with a smile, and the wave right behind him. He is happy on it, as on
+    the icons of the other games: Ruy did not want the wide eyes of the wave at his heels there.
+    The wave is half as tall as the game's, so that its face, the white water and the sand he
+    runs on all fit behind him.
     """
     icon = beach(APP, -14, 54, 4.0, 1)
-    hero = him('panic-3')
+    hero = him(POSE)
     box = hero.getbbox()
     hero = hero.crop(box)
     feet = 60
@@ -68,9 +71,9 @@ def app_icon():
 
 
 def face():
-    """His head and shoulders with the wave's face and its foam behind them, 32 pixels square."""
+    """His smile, head and shoulders, with the wave's face and its foam behind them, 32 pixels square."""
     icon = beach(32, -30, 70, 0.3, 2)
-    hero = him('panic-3')
+    hero = him(POSE)
     x0, y0, x1, _ = hero.getbbox()
     left = (x0 + x1) // 2 - 16
     icon.alpha_composite(hero.crop((left, y0 - 2, left + 32, y0 + 30)))
