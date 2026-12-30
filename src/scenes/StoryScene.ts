@@ -3,10 +3,12 @@ import { music } from '../audio/music';
 import { sfx } from '../audio/sfx';
 import { THEME } from '../audio/songs';
 import { VIEW } from '../config';
+import { turn } from '../game/story';
 import { fill } from '../game/words';
 import { intents } from '../input/intents';
 import { storage } from '../storage';
 import { STR } from '../strings';
+import { STORY } from '../tuning';
 import { type ViewCamera, fitCamera } from '../view';
 import { DEPTH, FEET } from '../views/actor';
 import { INK, Layer } from '../views/ui';
@@ -21,9 +23,6 @@ export interface StoryData {
   people?: number;
 }
 
-/** How fast the words are written, in letters a second. */
-const LETTERS = 38;
-
 /**
  * The story, a picture a line: how the day begins, before the first game, staged with the game's
  * own pictures, and how it ends at the lighthouse, after the last level, in pictures painted for it.
@@ -35,7 +34,9 @@ export class StoryScene extends Phaser.Scene {
   private nextData: object = {};
   private people = 0;
   private page = 0;
+  /** How long the words of the page have been writing themselves, and how long the page has been up. */
   private since = 0;
+  private up = 0;
   private stage: Phaser.GameObjects.GameObject[] = [];
   private moving: Array<(time: number) => void> = [];
   private water?: Water;
@@ -62,10 +63,14 @@ export class StoryScene extends Phaser.Scene {
     this.ui = new Layer(this, DEPTH.ui);
     this.ui.add(this.add.rectangle(0, 176, VIEW, 64, 0x0a0618, 0.86).setOrigin(0, 0));
     this.words = this.ui.text(12, 184, '', INK.white, 'tiny', 0).setMaxWidth(VIEW - 24);
-    this.ui.legend([
-      { intents: ['jump'], text: STR.story.next },
-      { intents: ['left', 'right'], text: STR.story.skip },
-    ]);
+    // The ending has no way round it: every button turns its pages.
+    if (this.tale === 'ending') this.ui.legend([{ intents: ['left', 'jump', 'right'], text: STR.story.next }]);
+    else {
+      this.ui.legend([
+        { intents: ['jump'], text: STR.story.next },
+        { intents: ['left', 'right'], text: STR.story.skip },
+      ]);
+    }
     this.show();
     intents.flush();
     if (this.tale === 'intro') storage.saveSeenStory();
@@ -74,25 +79,24 @@ export class StoryScene extends Phaser.Scene {
   override update(time: number, deltaMs: number): void {
     music.play(THEME);
     this.since += deltaMs / 1000;
+    this.up += deltaMs / 1000;
     for (const move of this.moving) move(time);
     this.water?.place(this.camTop, this.waveY + Math.sin(time / 700) * 2, time);
-    const shown = Math.min(this.line.length, Math.floor(this.since * LETTERS));
+    const shown = Math.min(this.line.length, Math.floor(this.since * STORY.letters));
     if (this.words.text.length !== shown) {
       this.words.setText(this.line.slice(0, shown));
       if (shown % 3 === 0) sfx('say');
     }
-    const skip = intents.takePress('left') || intents.takePress('right');
-    const on = intents.takePress('jump') || intents.takeTap();
-    if (skip && this.since > 0.3) this.leave();
-    else if (on && this.since > 0.3) {
-      // A press while the words are still being written writes them all; the next one turns the page.
-      if (shown < this.line.length) this.since = this.line.length / LETTERS + 0.3;
-      else {
-        sfx('confirm');
-        this.page += 1;
-        if (this.page >= STR.story[this.tale].length) this.leave();
-        else this.show();
-      }
+    const side = [intents.takePress('left'), intents.takePress('right')].some(Boolean);
+    const jump = [intents.takePress('jump'), intents.takeTap()].some(Boolean);
+    const what = turn(this.tale, { side, jump }, this.up, shown >= this.line.length);
+    if (what === 'leave') this.leave();
+    else if (what === 'write') this.since = this.line.length / STORY.letters + 0.3;
+    else if (what === 'next') {
+      sfx('confirm');
+      this.page += 1;
+      if (this.page >= STR.story[this.tale].length) this.leave();
+      else this.show();
     }
   }
 
@@ -106,6 +110,7 @@ export class StoryScene extends Phaser.Scene {
     this.stage = [];
     this.moving = [];
     this.since = 0;
+    this.up = 0;
     const lines = STR.story[this.tale];
     this.line = lines[this.page] ?? '';
     if (this.tale === 'ending' && this.page === lines.length - 1) this.line += `\n${fill(STR.story.saved, { n: this.people })}`;

@@ -198,3 +198,6 @@ export const LIVES = 3;
 
 /** A sticker just earned stays on the screen this long, in seconds. */
 export const STICKER = { toast: 2.4 } as const;
+
+/** The story's pages, in seconds: how fast the words are written (letters a second), how long a new page ignores a press, and how long a picture of the ending stays up before a press can turn it. */
+export const STORY = { letters: 38, guard: 0.3, hold: 1.8 } as const;
