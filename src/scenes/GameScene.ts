@@ -90,8 +90,6 @@ interface Afloat {
   stays: boolean;
 }
 
-/** Where in its picture a thing meets the ground, across it, when that is not the middle. */
-const FOOT: Readonly<Record<string, number>> = { coqueiro: 0.84 };
 /** The light of each hour on whatever stands on the ground: the ground's own picture is painted in it already. */
 const LIGHT: Readonly<Record<Level['hour'], number>> = { morning: 0xffffff, midday: 0xffffff, afternoon: 0xffeeda, sunset: 0xffd8cc, dusk: 0xd4bce8, night: 0x8c9cf0, dawn: 0xffe2e6 };
 /** The same on the water, at the hours that colour it. */
@@ -500,18 +498,18 @@ export class GameScene extends Phaser.Scene {
   // ------------------------------------------------------------------ the level's things
   private show(thing: Thing): Shown | undefined {
     const at = (frame: string, y: number, key = 'things'): Phaser.GameObjects.Image =>
-      this.add.image(thing.x, y, key, frame).setOrigin(FOOT[frame] ?? 0.5, 1);
+      this.add.image(thing.x, y, key, frame).setOrigin(0.5, 1);
     switch (thing.kind) {
       case 'pao':
         return { thing, main: at('pao', thing.y + 4), shadow: this.add.image(thing.x, thing.y + 4, 'things', 'shadow').setScale(0.5) };
       case 'low':
         // What is hung at the height of a jump is drawn up there, with its shadow on the ground under it.
         if (thing.fly !== undefined) return { thing, main: at(thing.sprite, thing.y - LIFT), shadow: this.add.image(thing.x, thing.y + 1, 'things', 'shadow-big').setScale(thing.rx / 20, 0.5).setAlpha(0.7) };
-        return { thing, main: at(thing.sprite, thing.y + thing.ry) };
+        return { thing, main: at(thing.sprite, thing.y + thing.ry), shadow: this.under(thing.x, thing.y, thing.rx, thing.ry) };
       case 'soft':
         return { thing, main: at(thing.sprite, thing.y + thing.ry + 2) };
       case 'tall':
-        return { thing, main: at(thing.sprite, thing.y + thing.ry), foam: this.foam(thing.x, thing.y + thing.ry - 1, Math.min(96, thing.rx * 2 + 8)) };
+        return { thing, main: at(thing.sprite, thing.y + thing.ry), shadow: this.under(thing.x, thing.y, thing.rx, thing.ry), foam: this.foam(thing.x, thing.y + thing.ry - 1, Math.min(96, thing.rx * 2 + 8)) };
       case 'parasol':
         return { thing, main: at(thing.sprite, thing.y + 2), shadow: this.add.image(thing.x + 8, thing.y + 3, 'things', 'shadow-big') };
       case 'crate':
@@ -545,6 +543,11 @@ export class GameScene extends Phaser.Scene {
       default:
         return undefined;
     }
+  }
+
+  /** The shadow of something that stands on the ground, as wide and as deep as its foot. */
+  private under(x: number, y: number, rx: number, ry: number): Phaser.GameObjects.Image {
+    return this.add.image(x, y + ry * 0.5 + 1, 'things', 'shadow-big').setScale((rx + 3) / 20, (ry + 2) / 5);
   }
 
   /** A line of foam `wide` across, centred on `x`, for the foot of something that stands in the water. */
@@ -1003,7 +1006,9 @@ export class GameScene extends Phaser.Scene {
       // Seaweed and mud lie flat: everybody is drawn over them, and so is the water. What flies is over everybody near it.
       const flying = (t.kind === 'low' || t.kind === 'mover') && t.fly !== undefined;
       s.main.setDepth(t.kind === 'soft' ? DEPTH.under + t.y : flying ? DEPTH.over + t.y + 30 : band + t.y);
-      s.shadow?.setDepth(band + t.y - 0.5).setVisible(!wet);
+      // The shadow of what stands still lies on the ground under everybody, so that nobody's feet go dark in it.
+      const still = t.kind === 'tall' || (t.kind === 'low' && t.fly === undefined);
+      s.shadow?.setDepth((still ? DEPTH.under : band) + t.y - 0.5).setVisible(!wet);
       s.foam?.setDepth(DEPTH.over + t.y + 0.5).setVisible(wet);
       s.lights?.setDepth(band + t.y + 0.2);
     });

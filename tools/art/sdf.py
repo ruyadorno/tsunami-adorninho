@@ -1,4 +1,6 @@
 """Tiny SDF raymarcher that turns round primitives into shaded pixel-art sprites."""
+import math
+
 import numpy as np
 from PIL import Image
 
@@ -40,8 +42,16 @@ class Scene:
         """A ring lying flat, its hole up the y axis: a swim ring, a hoop. `tilt` (radians) tips its far side up, and `squash` flattens its tube."""
         self.prims.append(('t', (np.array(c, float), float(radius), float(r), float(tilt), float(squash)), mat, group or object(), k))
 
+    def slab(self, c, half, r, mat, group=None, k=0.0, rot=None):
+        """A box with round edges that is turned any way: `rot` takes its own axes to the model's (see `turn`). A table top, an awning, the back of a chair."""
+        self.prims.append(('r', (np.array(c, float), np.array(half, float), float(r), np.eye(3) if rot is None else np.array(rot, float)), mat, group or object(), k))
+
     def _prim_d(self, prim, p):
         kind, prm = prim[0], prim[1]
+        if kind == 'r':
+            c, hf, r, rot = prm
+            q = np.abs((p - c) @ rot) - (hf - r)
+            return np.sqrt((np.maximum(q, 0) ** 2).sum(-1)) + np.minimum(q.max(-1), 0) - r
         if kind == 't':
             c, radius, r, tilt, squash = prm
             q = p - c
@@ -60,7 +70,7 @@ class Scene:
             qz = np.abs(q[..., 2]) - (hf[2] - tuck * t - r)
             out = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qy, 0) ** 2 + np.maximum(qz, 0) ** 2)
             d = out + np.minimum(np.maximum(qx, np.maximum(qy, qz)), 0) - r
-            return d / np.sqrt(1 + max(front, back, tuck) ** 2)
+            return d / np.sqrt(1 + max(abs(front), abs(back), abs(tuck)) ** 2)
         if kind == 'w':
             c, radius, hf, r = prm
             q = p - c
@@ -175,6 +185,18 @@ class Scene:
     def outline_color(self, m):
         M = self.mats[self.matnames[m]]
         return M['outline'] if M['outline'] is not None else M['ramp'][0] * 0.55
+
+def turn(yaw=0.0, pitch=0.0, roll=0.0):
+    """
+    The turn of a slab, in degrees: `roll` tips its top toward +x, then `pitch` tips its top
+    toward the viewer (+z), then `yaw` swings its +x end toward the viewer.
+    """
+    a, b, g = math.radians(yaw), math.radians(pitch), math.radians(roll)
+    ry = np.array([[math.cos(a), 0, -math.sin(a)], [0, 1, 0], [math.sin(a), 0, math.cos(a)]])
+    rx = np.array([[1, 0, 0], [0, math.cos(b), -math.sin(b)], [0, math.sin(b), math.cos(b)]])
+    rz = np.array([[math.cos(g), math.sin(g), 0], [-math.sin(g), math.cos(g), 0], [0, 0, 1]])
+    return ry @ rx @ rz
+
 
 def finish(scene, out, matpx, dpx, inner=3.0, outer=True, self_lines=None):
     """Selective outline: silhouette outline in a dark tone of the nearest material, inner lines at depth jumps."""

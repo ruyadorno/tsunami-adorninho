@@ -5,7 +5,7 @@ The pictures the game itself loads, into public/assets.
 
 - sprites/adorninho.png, .json   every frame of his moves (td_anims.py), 72 by 72, feet at row 65
 - sprites/people.png, .json      the people of the line: running, copying a jump and a flip, cheering, and as he finds them
-- sprites/things.png, .json      what stands on a level and what drives across it. The beach's furniture is the Escape game's, as a stand-in
+- sprites/things.png, .json      what stands on a level and what drives across it, all of it this game's own. The pão de queijo, the hibiscus and the heart are the Escape game's
 - sprites/wave.png               the wave, eight frames one under the other with a gap of two rows, see-through where the ground shows
 - sprites/wash.png               the wave breaking at the end of a level, and the low water that goes on from there
 - scenery/sea.png                the water behind the wave's crest, a tile
@@ -23,6 +23,7 @@ from PIL import Image, ImageDraw
 
 import caramelo
 import farol
+import furniture
 import minis
 import models
 import td_anims
@@ -30,7 +31,7 @@ import topdown
 import vehicles
 from houses import house
 from mock_levels import cobble, cycle_lane, deck, pier, promenade, road, stairs, stone, tinted, towel
-from mock_tsunami import (BAYER, FRAMES, SEA, C, V, atlas, bubble, crate, footprints, icon_picole, label, logo, noise, pickup, prop, rgb, sand,
+from mock_tsunami import (BAYER, FRAMES, SEA, C, V, bubble, crate, footprints, icon_picole, label, logo, noise, pickup, rgb, sand,
                           shells, wave)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -222,17 +223,10 @@ BAYER4 = [[v / 16.0 for v in row] for row in ([0, 8, 2, 10], [12, 4, 14, 6], [3,
 
 
 def things():
-    got = {name: prop(name) for name in ('parasol-red', 'parasol-blue', 'parasol-yellow', 'parasol-pink', 'parasol-orange', 'parasol-aqua', 'castle-big', 'castle',
-                                         'chair', 'chair-green', 'chair-blue', 'lounger', 'isopor', 'kiosk-coco', 'kiosk-bar', 'coqueiro', 'table-yellow', 'table-red',
-                                         'posto', 'bucket', 'heap', 'burrow', 'canoa', 'barraca-acai', 'barraca-milho',
-                                         'barraca-tapioca', 'boards', 'stack-red', 'crates-1', 'crates-2', 'varal')}
-    got['cart'] = prop('cart-0')
-    for name in ('cone', 'barrier', 'hydrant', 'vendor-table', 'plant', 'wet-sign', 'banca', 'bus-stop', 'feira-sign'):
-        got[name] = atlas('objects')[name]
+    # What stands on the beach, along the seafront and in the market is this game's own (furniture.py), seen from its camera.
+    got = furniture.frames(FRAMES)
     got.update(caramelo.frames(FRAMES))   # the dog is this game's own (caramelo.py): his trot, and sitting
     got.update(vehicles.frames(FRAMES))   # the traffic is this game's own too (vehicles.py): wheels that go round, somebody at the wheel
-    # The flag of Brazil on its pole: the Escape game's pair of flags without the second one.
-    got['flag'] = atlas('objects')['flag-pair'].crop((0, 0, 25, 94))
     got['crate-wood'] = crate('wood')
     got['crate-blue'] = crate('blue')
     got['crate-red'] = red_crate()
@@ -552,7 +546,7 @@ def stickers():
         label(im, STICKER // 2, 2, s, col, 'arcade')
         return im
 
-    t = {name: prop(name) for name in ('parasol-red', 'kiosk-coco', 'barraca-acai', 'coqueiro')}
+    t = furniture.frames(FRAMES, ['kiosk-coco', 'barraca-acai', 'flag'])
     hib, pao, life = pickup('hibiscus'), pickup('pao'), pickup('life')
     # the village: the front of one of its houses, under the eaves
     g = np.zeros((48, 30, 3))
@@ -655,8 +649,8 @@ def stickers():
     times, five = big('x', '#ffffff', 1), big('5', '#ffd23a')
     made = [
         ('journey', '#fdefbf', [(body('run-2'), 1, 3)]),
-        ('journey', '#7ad0f0', [(t['kiosk-coco'].crop((0, 0, 44, 46)), -2, 2)]),
-        ('journey', '#ebe6d8', [(t['barraca-acai'].crop((8, 0, 52, 46)), -3, 0)]),
+        ('journey', '#7ad0f0', [(t['kiosk-coco'].crop((8, 2, 52, 48)), -3, -2)]),
+        ('journey', '#ebe6d8', [(t['barraca-acai'].crop((9, 4, 53, 50)), -3, -2)]),
         ('journey', '#a89c92', [(home, 4, -3)]),
         ('journey', '#1c2468', [(far, 2, 6)]),
         ('skill', '#f9e4ab', [(wave_bit.crop((0, 30, 38, 44)), 0, 0), (sandals, (S - sandals.width) // 2, 14)]),
@@ -674,7 +668,7 @@ def stickers():
         ('collection', '#7ad0f0', [(head('banhista-cheer-1'), -2, 8), (head('menina-cheer-2'), 12, 8), (head('vovo-cheer-1'), 5, 12), (head('celebrate-2'), 5, 2)]),
         ('secret', '#fdefbf', [(dog, (STICKER - dog.width) // 2, (STICKER - dog.height) // 2 + 1)]),
         ('secret', '#f0c810', [(body('salvavidas-idle'), 1, 2)]),
-        ('secret', '#34b860', [(atlas('objects')['flag-pair'].crop((0, 0, 25, 30)), 8, 4), (life, 19 - life.width // 2, 22)]),
+        ('secret', '#34b860', [(t['flag'].crop((2, 0, 30, 30)), 7, 4), (life, 19 - life.width // 2, 22)]),
         ('secret', '#2cb8d8', [(wave_bit, 0, -6), (bed.crop((6, 0, 44, bed.height)), 0, 21)]),
     ]
     sheet = Image.new('RGBA', (STICKER * 5, STICKER * 4), (0, 0, 0, 0))
