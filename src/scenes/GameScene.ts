@@ -126,6 +126,8 @@ const DOG_FOOT = 5;
 /** His pictures: a trot of this many frames, and sitting with his tail going, which has two. */
 const DOG_TROT = 6;
 const DOG_SITS = 'caramelo-sit-0';
+/** The air beds people float off on, in the colours there are of them (tools/art/models.py). His own is the first. */
+const BEDS = ['colchao', 'colchao-pink', 'colchao-aqua'] as const;
 /** Below this many metres of gap he looks over his shoulder, and the alarm sounds once. */
 const CLOSE = 6;
 /** How long after the wave got him the level starts again. */
@@ -680,7 +682,7 @@ export class GameScene extends Phaser.Scene {
   /** Puts somebody on an air bed on the water. `stays` is for him: nothing is drawn over him, and he does not drift off. */
   private float(sprite: Picture, x: number, stays = false): void {
     const depth = stays ? DEPTH.calls - 4 : DEPTH.afloat;
-    const bed = this.add.image(x, 0, 'things', 'colchao').setDepth(depth);
+    const bed = this.add.image(x, 0, 'things', stays ? BEDS[0] : (BEDS[this.afloat.length % BEDS.length] ?? BEDS[0])).setDepth(depth);
     sprite.setDepth(depth + 1);
     this.afloat.push({ sprite, bed, x, back: stays ? 14 : 22 + (this.afloat.length % 3) * 14, since: 0, stays });
   }

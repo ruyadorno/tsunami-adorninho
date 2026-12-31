@@ -36,8 +36,20 @@ class Scene:
         """A disc standing on its edge, its axle along z, with a round shoulder: a tyre, a hub."""
         self.prims.append(('w', (np.array(c, float), float(radius), float(half), float(r)), mat, group or object(), k))
 
+    def ring(self, c, radius, r, mat, group=None, k=0.0, tilt=0.0, squash=1.0):
+        """A ring lying flat, its hole up the y axis: a swim ring, a hoop. `tilt` (radians) tips its far side up, and `squash` flattens its tube."""
+        self.prims.append(('t', (np.array(c, float), float(radius), float(r), float(tilt), float(squash)), mat, group or object(), k))
+
     def _prim_d(self, prim, p):
         kind, prm = prim[0], prim[1]
+        if kind == 't':
+            c, radius, r, tilt, squash = prm
+            q = p - c
+            ct, st = np.cos(tilt), np.sin(tilt)
+            y = q[..., 1] * ct + q[..., 2] * st
+            z = -q[..., 1] * st + q[..., 2] * ct
+            a = np.sqrt(q[..., 0] ** 2 + z ** 2) - radius
+            return (np.sqrt(a ** 2 + (y / squash) ** 2) - r) * min(1.0, squash)
         if kind == 'b':
             c, hf, r, front, back, tuck = prm
             q = p - c

@@ -23,10 +23,13 @@ from PIL import Image, ImageDraw
 
 import caramelo
 import farol
+import minis
+import models
 import td_anims
 import topdown
 import vehicles
-from mock_levels import cobble, cycle_lane, deck, house, pier, promenade, road, stairs, stone, tinted, towel
+from houses import house
+from mock_levels import cobble, cycle_lane, deck, pier, promenade, road, stairs, stone, tinted, towel
 from mock_tsunami import (BAYER, FRAMES, SEA, C, V, atlas, bubble, crate, footprints, icon_picole, label, logo, noise, pickup, prop, rgb, sand,
                           shells, wave)
 
@@ -140,80 +143,6 @@ def bike(paint, k):
     return Image.open(os.path.join(FRAMES, 'ride-%s-%d.png' % (paint, k))).convert('RGBA').crop(RIDER_BOX)
 
 
-def chicken(k):
-    im, d = blank(13, 12)
-    d.ellipse([1, 3, 10, 9], fill=C('#fff6e6'), outline=INK)
-    d.polygon([(1, 5), (0, 2), (3, 4)], fill=C('#fff6e6'), outline=INK)
-    d.ellipse([8, 0, 12, 5], fill=C('#fff6e6'), outline=INK)
-    d.point([(10, 0), (11, 0)], fill=C('#d8342c')); d.point([(12, 3)], fill=C('#f0a020')); d.point([(10, 2)], fill=INK)
-    for x in ((4, 7) if k else (5, 8)):
-        d.line([x, 10, x, 11], fill=C('#f0a020'))
-    return im
-
-
-def orange():
-    im, d = blank(7, 7)
-    d.ellipse([0, 0, 6, 6], fill=C('#f08a1c'), outline=INK)
-    d.point([(2, 2)], fill=C('#ffd080')); d.point([(3, 0)], fill=C('#34a854'))
-    return im
-
-
-def small_ball():
-    im, d = blank(5, 5)
-    d.ellipse([0, 0, 4, 4], fill=C('#ffe04a'), outline=INK)
-    return im
-
-
-def net_across(w=80):
-    """A fishing net hauled across the way: floats along its top, mesh under them."""
-    im, d = blank(w, 13)
-    for x in range(w):
-        for y in range(3, 12):
-            if (x + y) % 4 == 0 or (x - y) % 4 == 0:
-                im.putpixel((x, y), C('#2a6a5a'))
-    d.line([0, 3, w - 1, 3], fill=INK); d.line([0, 12, w - 1, 12], fill=C('#1a4a3e'))
-    for x in range(2, w, 9):
-        d.ellipse([x, 0, x + 4, 4], fill=C('#f08030'), outline=INK)
-    return im
-
-
-def kite_line(w=72):
-    """A kite's line pegged across the sand at knee height, with its bows."""
-    im, d = blank(w, 12)
-    d.line([1, 9, w - 2, 3], fill=C('#fff6d2')); d.line([1, 10, w - 2, 4], fill=INK)
-    for x in (1, w - 3):
-        d.rectangle([x, 6 if x == 1 else 1, x + 1, 11], fill=C('#8a5c26'), outline=None)
-    for k, x in enumerate(range(10, w - 8, 9)):
-        y = 9 - round((x - 1) * 6 / (w - 3))
-        col = C(['#e2386a', '#ffd83c', '#3a78e0', '#34b860'][k % 4])
-        d.polygon([(x - 2, y - 2), (x, y), (x - 2, y + 2)], fill=col); d.polygon([(x + 2, y - 2), (x, y), (x + 2, y + 2)], fill=col)
-    return im
-
-
-def gush(k):
-    """A tongue of water out of a side alley."""
-    im, d = blank(54, 14)
-    d.ellipse([0, 2, 53, 13], fill=C('#2cb8d8'), outline=C('#ffffff'))
-    d.ellipse([4, 4, 49, 11], fill=C('#6fdde6'))
-    for x in range(3 + k * 3, 50, 7):
-        d.point([(x, 3 + (x * 5 + k) % 3), (x + 1, 11 - (x * 3) % 2)], fill=C('#ffffff'))
-    d.arc([1, 1, 52, 12], 190, 350, fill=C('#ffffff'))
-    return im
-
-
-def pedalinho():
-    """A swan pedal boat: the lake's, loose on the wave."""
-    im, d = blank(42, 28)
-    d.ellipse([2, 12, 39, 27], fill=C('#ffffff'), outline=INK)
-    d.ellipse([8, 15, 33, 24], fill=C('#6fdde6'), outline=C('#b8c8d8'))
-    d.rectangle([10, 18, 31, 19], fill=C('#e2386a'))
-    d.rectangle([17, 1, 23, 14], fill=C('#ffffff'), outline=INK)
-    d.ellipse([15, 0, 25, 8], fill=C('#ffffff'), outline=INK)
-    d.polygon([(19, 6), (22, 6), (20, 10)], fill=C('#f08a1c'), outline=INK)
-    d.point([(18, 3), (22, 3)], fill=INK)
-    return im
-
-
 def surfboard(ride=False):
     """A surfboard lying on the sand, nose to the sea; and the same one under his feet."""
     if ride:
@@ -242,84 +171,6 @@ def red_crate():
     im = crate('red')
     d = ImageDraw.Draw(im)
     d.line([4, 16, 7, 13, 10, 16, 13, 13, 16, 16], fill=C('#ffffff'))
-    return im
-
-
-def clump(w, h, seed, tones, specks, rim):
-    """Something soft that lies on the ground: a blob with a ragged edge, mottled in `tones` from dark to light, with a few `specks` on it."""
-    r = np.random.RandomState(seed)
-    im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    edge = noise(w, h, 5, seed) * 0.5 + noise(w, h, 3, seed + 1) * 0.3
-    body = noise(w, h, 4, seed + 2)
-    for y in range(h):
-        for x in range(w):
-            dx, dy = (x - (w - 1) / 2) / (w / 2), (y - (h - 1) / 2) / (h / 2)
-            d = dx * dx + dy * dy + (edge[y, x] - 0.4) * 0.7
-            if d > 1:
-                continue
-            v = body[y, x] + BAYER4[y % 4][x % 4] * 0.25 - dy * 0.18
-            k = 0 if d > 0.82 else min(len(tones) - 1, 1 + int(v * (len(tones) - 1)))
-            im.putpixel((x, y), C(rim if d > 0.82 else tones[k]))
-    for _ in range(w * h // 46):
-        x, y = r.randint(2, w - 2), r.randint(2, h - 2)
-        if im.getpixel((x, y))[3] and im.getpixel((x, y)) != C(rim):
-            im.putpixel((x, y), C(specks[r.randint(len(specks))]))
-    return im
-
-
-def seaweed(w, h, seed):
-    """Sargaço: what the tide leaves in a long wet heap."""
-    im = clump(w, h, seed, ['#2f4a22', '#3f6428', '#55803a', '#6c9a44'], ['#c8b44a', '#8fb85a', '#243a1a'], '#22361c')
-    d = ImageDraw.Draw(im)
-    r = np.random.RandomState(seed + 9)
-    for _ in range(w // 7):               # strands that stick out of it
-        x, y = r.randint(3, w - 4), r.randint(2, h - 3)
-        if im.getpixel((x, y))[3]:
-            d.line([x, y, x + r.randint(-3, 4), y - r.randint(1, 3)], fill=C('#8fb85a'))
-    return im
-
-
-def mud(w, h, seed):
-    """A puddle of mud: wet, with the sky in it here and there."""
-    im = clump(w, h, seed, ['#5a3c22', '#6e4c2c', '#84603a', '#9a7448'], ['#b89468', '#4a301c'], '#402a18')
-    d = ImageDraw.Draw(im)
-    for k in range(max(2, w // 16)):       # the shine on it
-        x = 6 + k * (w - 12) // max(2, w // 16)
-        y = h // 2 - 2 + (k % 2) * 3
-        if im.getpixel((x, y))[3]:
-            d.line([x, y, x + 5, y], fill=C('#bcd8e4'))
-            d.line([x + 1, y + 1, x + 4, y + 1], fill=C('#8fb4c8'))
-            d.point([(x + 7, y)], fill=C('#bcd8e4'))
-    return im
-
-
-def gull_frame(k):
-    """A seagull gliding to the right, seen from above: four pictures of one beat of its long wings."""
-    im, d = blank(27, 27)
-    y = 13
-    reach, grey = ((7, '#c6ced8'), (12, '#b4bcc8'), (8, '#98a2b0'), (12, '#b4bcc8'))[k]
-    for side in (-1, 1):                   # a wing to either side: narrow, swept back, black at the tip
-        d.polygon([(11, y), (17, y), (10, y + side * reach), (7, y + side * reach)], fill=C(grey), outline=INK)
-        d.polygon([(10, y + side * reach), (7, y + side * reach), (8, y + side * (reach - 2)), (10, y + side * (reach - 2))], fill=C('#2a2634'), outline=INK)
-    d.ellipse([6, y - 3, 20, y + 3], fill=C('#ffffff'), outline=INK)      # body
-    d.polygon([(6, y - 1), (2, y - 2), (2, y + 2), (6, y + 1)], fill=C('#ffffff'), outline=INK)   # tail
-    d.ellipse([18, y - 3, 24, y + 2], fill=C('#ffffff'), outline=INK)     # head
-    d.polygon([(24, y - 1), (26, y), (24, y + 1)], fill=C('#f0a020'))
-    d.point([(22, y - 1)], fill=INK)
-    return im
-
-
-def bunting(w=120):
-    """Bandeirinhas: a string of little flags hung across the fair, as at a festa junina."""
-    im, d = blank(w, 13)
-    cols = ['#e2386a', '#ffd83c', '#34b860', '#3a78e0', '#f08a1c']
-    sag = lambda x: 1 + int(round(3 * math.sin(math.pi * x / (w - 1))))
-    for x in range(w):
-        im.putpixel((x, sag(x)), INK)
-    for k, x in enumerate(range(3, w - 8, 9)):
-        y = sag(x + 3)
-        d.polygon([(x, y + 1), (x + 6, y + 1), (x + 3, y + 8)], fill=C(cols[k % len(cols)]), outline=INK)
-        d.point([(x + 2, y + 3)], fill=C('#ffffff'))
     return im
 
 
@@ -373,10 +224,10 @@ BAYER4 = [[v / 16.0 for v in row] for row in ([0, 8, 2, 10], [12, 4, 14, 6], [3,
 def things():
     got = {name: prop(name) for name in ('parasol-red', 'parasol-blue', 'parasol-yellow', 'parasol-pink', 'parasol-orange', 'parasol-aqua', 'castle-big', 'castle',
                                          'chair', 'chair-green', 'chair-blue', 'lounger', 'isopor', 'kiosk-coco', 'kiosk-bar', 'coqueiro', 'table-yellow', 'table-red',
-                                         'posto', 'crab-0', 'crab-1', 'colchao', 'bucket', 'heap', 'burrow', 'boia', 'canoa', 'barraca-acai', 'barraca-milho',
+                                         'posto', 'bucket', 'heap', 'burrow', 'canoa', 'barraca-acai', 'barraca-milho',
                                          'barraca-tapioca', 'boards', 'stack-red', 'crates-1', 'crates-2', 'varal')}
     got['cart'] = prop('cart-0')
-    for name in ('bola-0', 'bola-1', 'cone', 'barrier', 'hydrant', 'vendor-table', 'plant', 'wet-sign', 'banca', 'bus-stop', 'feira-sign'):
+    for name in ('cone', 'barrier', 'hydrant', 'vendor-table', 'plant', 'wet-sign', 'banca', 'bus-stop', 'feira-sign'):
         got[name] = atlas('objects')[name]
     got.update(caramelo.frames(FRAMES))   # the dog is this game's own (caramelo.py): his trot, and sitting
     got.update(vehicles.frames(FRAMES))   # the traffic is this game's own too (vehicles.py): wheels that go round, somebody at the wheel
@@ -389,22 +240,8 @@ def things():
     for paint in td_anims.RIDERS:
         for k in range(td_anims.RIDE_FRAMES):
             got['bike-%s-%d' % (paint, k)] = bike(paint, k)
-    got['sargaco'] = seaweed(62, 17, 3)
-    got['sargaco-big'] = seaweed(102, 21, 5)
-    got['lama'] = mud(54, 17, 4)
-    got['lama-big'] = mud(90, 21, 8)
-    for k in range(4):
-        got['gull-%d' % k] = gull_frame(k)
-    got['bandeirinhas'] = bunting()
-    got['chicken-0'] = chicken(0)
-    got['chicken-1'] = chicken(1)
-    got['gush-0'] = gush(0)
-    got['gush-1'] = gush(1)
-    got['orange'] = orange()
-    got['frescobol'] = small_ball()
-    got['net'] = net_across()
-    got['kite'] = kite_line()
-    got['pedalinho'] = pedalinho()
+    # What flies, walks, rolls and floats across his way, the weed and the mud, and what is stretched across it, are this game's own (models.py).
+    got.update(models.frames(FRAMES))
     got['board'] = surfboard()
     got['board-ride'] = surfboard(True)
     got['pao'] = pickup('pao')
@@ -715,31 +552,122 @@ def stickers():
         label(im, STICKER // 2, 2, s, col, 'arcade')
         return im
 
-    t = {name: prop(name) for name in ('parasol-red', 'kiosk-coco', 'barraca-acai', 'coqueiro', 'colchao')}
-    obj = atlas('objects')
-    fusca = vehicles.frames(FRAMES, ['fusca-yellow'])['fusca-yellow-0']
+    t = {name: prop(name) for name in ('parasol-red', 'kiosk-coco', 'barraca-acai', 'coqueiro')}
     hib, pao, life = pickup('hibiscus'), pickup('pao'), pickup('life')
-    roof = Image.new('RGBA', (30, 30), (0, 0, 0, 0))
-    g = np.zeros((30, 30, 3))
-    house(g, 0, 0, 30, 30, 2)
-    roof = Image.fromarray(g.astype(np.uint8), 'RGB').convert('RGBA')
+    # the village: the front of one of its houses, under the eaves
+    g = np.zeros((48, 30, 3))
+    house(g, 0, 0, 30, 46, 2)
+    home = Image.fromarray(g.astype(np.uint8), 'RGB').convert('RGBA').crop((0, 0, 30, 46))
     far = farol.lantern(34, 40)
     wave_bit = wave_frames().crop((90, 40, 128, 84))
     dog = caramelo.frames(FRAMES)['caramelo-sit-1']
     dog = dog.crop(dog.getbbox())
+    bed = models.frames(FRAMES, ['colchao'])['colchao']
+
+    # ---- the stickers of the moves have pictures of their own: all of him, drawn small (minis.py), and what the move is about
+    S = STICKER
+
+    def sheet_of():
+        im = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+        return im, ImageDraw.Draw(im)
+
+    def sparkle(d, x, y, col='#ffffff', arm=2):
+        d.line([x - arm, y, x + arm, y], fill=C(col))
+        d.line([x, y - arm, x, y + arm], fill=C(col))
+
+    def footprints():
+        """Bare feet up the dry sand, one after the other and none out of place, and a star for it."""
+        im, d = sheet_of()
+        dark, deep = C('#b88a4c'), C('#8e6430')
+        for k, (x, y) in enumerate(((10, 25), (17, 20), (11, 14), (18, 9))):
+            left = k % 2 == 0
+            for dx, dy in ((0, 0), (2, -1), (4, 0)) if left else ((0, 0), (2, -1), (4, 0)):
+                d.point([(x + dx, y + dy)], fill=dark)
+            d.ellipse([x, y + 1, x + 4, y + 4], fill=dark)
+            d.rectangle([x + (1 if left else 0), y + 5, x + (4 if left else 3), y + 5], fill=dark)
+            d.ellipse([x + (1 if left else 0), y + 5, x + (4 if left else 3), y + 8], fill=dark)
+            d.line([x + 4, y + 2, x + 4, y + 3], fill=deep)
+            d.point([(x + (4 if left else 3), y + 7)], fill=deep)
+        for x, y, arm, col in ((27, 13, 3, '#ffd83c'), (27, 25, 2, '#ffffff'), (8, 9, 1, '#ffffff')):
+            if arm == 3:
+                sparkle(d, x, y, '#b07a10', 4)
+                d.rectangle([x - 1, y - 1, x + 1, y + 1], fill=C('#ffd83c'))
+            sparkle(d, x, y, col, arm)
+        d.point([(27, 13)], fill=C('#ffffff'))
+        return im
+
+    def turning(col='#ffffff', shade='#3a8cc0', around=(18, 18), r=13, start=200, end=330, head=True):
+        """The line a move draws in the air: an arc, with an arrow's head at its end."""
+        im, d = sheet_of()
+        cx, cy = around
+        d.arc([cx - r, cy - r + 1, cx + r, cy + r + 1], start, end, fill=C(shade))
+        d.arc([cx - r, cy - r, cx + r, cy + r], start, end, fill=C(col))
+        if head:
+            a = math.radians(end)
+            x, y = cx + r * math.cos(a), cy + r * math.sin(a)
+            for da, back in ((0.5, 3.0), (-0.9, 3.0)):
+                d.line([x, y, x - back * math.cos(a + math.pi / 2 + da), y - back * math.sin(a + math.pi / 2 + da)], fill=C(col))
+        return im
+
+    def burst(a='#3c2c80', b='#2a2058', rays=12):
+        """Rays out from the middle, as behind the word of a comic."""
+        im = Image.new('RGBA', (S, S), C(b))
+        for y in range(S):
+            for x in range(S):
+                if int((math.atan2(y - 18.5, x - 18.5) + math.pi) / (2 * math.pi) * rays * 2) % 2 == 0:
+                    im.putpixel((x, y), C(a))
+        return im
+
+    def big(sv, col, k=2):
+        im = Image.new('RGBA', (20, 12), (0, 0, 0, 0))
+        label(im, 10, 2, sv, col, 'arcade')
+        im = im.crop(im.getbbox())
+        return im.resize((im.width * k, im.height * k), Image.NEAREST)
+
+    def road():
+        im, d = sheet_of()
+        d.rectangle([0, 0, S, 14], fill=C('#7ad0f0'))
+        d.rectangle([0, 15, S, 16], fill=C('#d8d0c0'))
+        for x in range(3, S, 9):
+            d.line([x, 30, x + 4, 30], fill=C('#f4e6a0'))
+        return im
+
+    def swell():
+        """The face of a wave behind whoever rides it: light along its top, and foam."""
+        im, d = sheet_of()
+        d.rectangle([0, 0, S, 13], fill=C('#7ad0f0'))
+        for x in range(S):
+            top = 13 - int(round(3 * math.sin(x / 6.0)))
+            for y in range(top, S):
+                im.putpixel((x, y), C('#b8f4f0' if y - top < 1 else '#6fdde6' if y - top < 3 else '#2cb8d8' if (y + x // 3) % 6 else '#1a8cc8'))
+            if x % 4 != 1:
+                im.putpixel((x, top - 1), C('#ffffff'))
+        for x, y in ((6, 28), (9, 29), (27, 26), (30, 27), (16, 31)):
+            d.point([(x, y), (x + 1, y)], fill=C('#b8f4f0'))
+        return im
+
+    sandals = models.flip_flops()
+    car = models.toy_car('yellow')
+    upside = minis.mini(dict(td_anims.jump(2), flip=160, heading=180, face='grin'))
+    whirl = minis.mini(td_anims.spin(1, 1))
+    over = minis.mini(dict(td_anims.jump(2), flip=160, heading=180, face='grin'), 0.46)
+    rider = minis.mini(dict(td_anims.surf(0), **{'with': models.board_under()}))
+    times, five = big('x', '#ffffff', 1), big('5', '#ffd23a')
     made = [
         ('journey', '#fdefbf', [(body('run-2'), 1, 3)]),
         ('journey', '#7ad0f0', [(t['kiosk-coco'].crop((0, 0, 44, 46)), -2, 2)]),
         ('journey', '#ebe6d8', [(t['barraca-acai'].crop((8, 0, 52, 46)), -3, 0)]),
-        ('journey', '#a89c92', [(roof, 4, 6)]),
+        ('journey', '#a89c92', [(home, 4, -3)]),
         ('journey', '#1c2468', [(far, 2, 6)]),
-        ('skill', '#f9e4ab', [(body('run-4'), 1, 0), (wave_bit.crop((0, 30, 38, 44)), 0, 0)]),
-        ('skill', '#c8e6a8', [(body('celebrate-2'), 1, 2)]),
-        ('skill', '#7ad0f0', [(body('flip-3', (14, 4, 58, 48)).resize((36, 36), Image.NEAREST), 1, 1)]),
-        ('skill', '#ffd83c', [(body('spin-r-2'), 1, 1)]),
-        ('skill', '#2a2058', [(word('x5', '#ffd23a'), 0, 13)]),
-        ('skill', '#56546a', [(fusca.crop((20, 0, 68, 32)), -5, 17), (body('flip-4').resize((24, 24), Image.NEAREST), 7, -3)]),
-        ('skill', '#2cb8d8', [(surfboard(True), 2, 24), (body('run-rr-1'), 1, -4)]),
+        ('skill', '#f9e4ab', [(wave_bit.crop((0, 30, 38, 44)), 0, 0), (sandals, (S - sandals.width) // 2, 14)]),
+        ('skill', '#f9e4ab', [(footprints(), 0, 0)]),
+        ('skill', '#7ad0f0', [(turning(start=150, end=320), 0, 0), (upside, (S - upside.width) // 2, 8)]),
+        ('skill', '#ffd83c', [(turning('#ffffff', '#d89a10', r=13, start=200, end=290), 0, 0), (turning('#ffffff', '#d89a10', r=13, start=20, end=110), 0, 0),
+                              (whirl, (S - whirl.width) // 2, 5)]),
+        ('skill', '#2a2058', [(burst(), 0, 0), (times, 6, 18), (five, 14, (S - five.height) // 2)]),
+        ('skill', '#56546a', [(road(), 0, 0), (turning('#ffffff', '#3a8cc0', around=(19, 20), r=13, start=205, end=335), 0, 0), (car, (S - car.width) // 2, 18),
+                              (over, (S - over.width) // 2, 3)]),
+        ('skill', '#2cb8d8', [(swell(), 0, 0), (rider, (S - rider.width) // 2 - 1, 4)]),
         ('collection', '#fdefbf', [(hib, 3, 15), (hib, 19, 15), (hib, 11, 4)]),
         ('collection', '#6cbc58', [(hib, 2, 2), (hib, 20, 2), (hib, 11, 11), (hib, 2, 20), (hib, 20, 20)]),
         ('collection', '#f4d898', [(pao.resize((pao.width * 2, pao.height * 2), Image.NEAREST), 19 - pao.width, 19 - pao.height)]),
@@ -747,7 +675,7 @@ def stickers():
         ('secret', '#fdefbf', [(dog, (STICKER - dog.width) // 2, (STICKER - dog.height) // 2 + 1)]),
         ('secret', '#f0c810', [(body('salvavidas-idle'), 1, 2)]),
         ('secret', '#34b860', [(atlas('objects')['flag-pair'].crop((0, 0, 25, 30)), 8, 4), (life, 19 - life.width // 2, 22)]),
-        ('secret', '#2cb8d8', [(wave_bit, 0, -6), (t['colchao'], 2, 20)]),
+        ('secret', '#2cb8d8', [(wave_bit, 0, -6), (bed.crop((6, 0, 44, bed.height)), 0, 21)]),
     ]
     sheet = Image.new('RGBA', (STICKER * 5, STICKER * 4), (0, 0, 0, 0))
     for i, (kind, disc, pieces) in enumerate(made):

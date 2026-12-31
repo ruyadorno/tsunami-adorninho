@@ -63,7 +63,7 @@ const SIZE: Readonly<Record<string, readonly [rx: number, ry: number, h: number]
   pickup: [50, 7, 28],
   coach: [88, 9, 60],
   // what the wave throws
-  'parasol-orange': [15, 6, 13],
+  'parasol-loose': [15, 6, 13],
   colchao: [17, 5, 5],
   pedalinho: [20, 7, 12],
   // soft ground, which slows whoever runs through it
@@ -127,10 +127,13 @@ export const board = (x: number, y: number): Thing => ({ kind: 'board', x, y });
 
 export const person = (who: Who, doing: string, x: number, y: number): Thing => ({ kind: 'person', who, doing, x, y });
 
+/** How many pictures what walks, rolls or runs across has of itself (tools/art/models.py). What is not here has one. */
+const STEPS: Readonly<Record<string, number>> = { crab: 4, chicken: 4, bola: 4, orange: 4, gush: 4 };
+
 /** Something that walks back and forth across the level between two places. */
-export function walker(sprite: string, y: number, from: number, to: number, speed: number, frames = 2): Thing {
+export function walker(sprite: string, y: number, from: number, to: number, speed: number): Thing {
   const [rx, ry, h] = size(sprite);
-  return { kind: 'mover', sprite, x: from, y, from, to, speed, rx, ry, h, frames };
+  return { kind: 'mover', sprite, x: from, y, from, to, speed, rx, ry, h, frames: STEPS[sprite] ?? 1 };
 }
 
 /** The people of the cycle lane: who is on which bicycle, by the colour of its frame. */
