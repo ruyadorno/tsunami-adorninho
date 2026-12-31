@@ -11,7 +11,6 @@ export const STICKERS = [
   { id: 'street', kind: 'journey' },
   { id: 'village', kind: 'journey' },
   { id: 'lighthouse', kind: 'journey' },
-  { id: 'nobody', kind: 'skill' },
   { id: 'dry', kind: 'skill' },
   { id: 'clean', kind: 'skill' },
   { id: 'flip', kind: 'skill' },
@@ -22,6 +21,7 @@ export const STICKERS = [
   { id: 'bouquet', kind: 'collection' },
   { id: 'garden', kind: 'collection' },
   { id: 'baker', kind: 'collection' },
+  { id: 'crowd', kind: 'collection' },
   { id: 'caramelo', kind: 'secret' },
   { id: 'lifeguard', kind: 'secret' },
   { id: 'olympic', kind: 'secret' },
@@ -54,55 +54,81 @@ export interface LevelEnd {
   levels: number;
   people: number;
   peopleTotal: number;
-  /** The hibiscus this run of the level gave. */
-  flowers: number;
-  /** The hibiscus every level has given so far, this one counted. */
+  /** How many levels have given all three hibiscus so far, and the hibiscus every level has given, this one counted in both. */
+  bouquets: number;
   flowersEver: number;
-  pao: number;
-  paoTotal: number;
+  /** The pão de queijo taken and the people brought to a deck over every game there has been, this level counted. */
+  paoEver: number;
+  peopleEver: number;
   stumbles: number;
   /** People the wave took from the line. */
   lost: number;
-  /** The smallest gap there was, in metres. */
+  /** The smallest gap there was, in metres, and whether the level has big waves. */
   closest: number;
+  surges: boolean;
   chain: number;
   spinThrough: number;
   flipLine: number;
   overTraffic: number;
-  surfs: number;
-  /** True with Caramelo in the line at the end, and with the lifeguard and two more his whistle woke. */
+  /** The most people behind him while he rode a surfboard. */
+  surfLine: number;
+  /** True with Caramelo in the line at the end. */
   caramelo: boolean;
+  /** The people in the line at the end whom the lifeguard's whistle reached. */
   whistled: number;
   /** True for a game that began at level 1 and has not lost a life. */
   flawless: boolean;
 }
 
-/** Each place's last level gives the sticker of the journey there. */
-const JOURNEY: Readonly<Record<number, StickerId>> = { 1: 'morning', 4: 'seafront', 8: 'street', 11: 'village', 12: 'lighthouse' };
-/** What the skill stickers ask for. */
-export const ASKS = { dry: 12, flipLine: 4, spinThrough: 2, chain: 5, close: 2, whistled: 2, cleanFrom: 5 } as const;
+/**
+ * The last level of each place gives the sticker of the journey there, and the first level the
+ * first of them: the one sticker that is given for turning up.
+ */
+const JOURNEY: Readonly<Record<number, StickerId>> = { 1: 'morning', 7: 'seafront', 14: 'street', 20: 'village', 21: 'lighthouse' };
+/**
+ * What the other stickers ask for. None of them is for doing a thing once on the first beach:
+ * each wants a long line, a late level, a crate opened at the right moment, or many games.
+ */
+export const ASKS = {
+  /** Dry feet: from this level on, with big waves in it, and the water never nearer than this. */
+  dryFrom: 5,
+  dry: 10,
+  cleanFrom: 12,
+  flipLine: 7,
+  spinThrough: 3,
+  chain: 5,
+  overTraffic: 3,
+  surfLine: 6,
+  bouquets: 7,
+  pao: 800,
+  people: 150,
+  whistled: 4,
+  /** By a hair: everybody of at least so many brought home, though the water came nearer than this. */
+  closeLine: 4,
+  close: 6,
+} as const;
 
 /** The stickers a finished level earns. */
 export function forLevel(e: LevelEnd): StickerId[] {
   const got: StickerId[] = [];
   const journey = JOURNEY[e.level];
   if (journey) got.push(journey);
-  const everybody = e.people === e.peopleTotal;
-  if (everybody) got.push('nobody');
-  if (e.stumbles === 0 && e.closest >= ASKS.dry) got.push('dry');
+  const last = e.level === e.levels;
+  if (e.surges && e.level >= ASKS.dryFrom && e.closest >= ASKS.dry) got.push('dry');
   if (e.stumbles === 0 && e.level >= ASKS.cleanFrom) got.push('clean');
   if (e.flipLine >= ASKS.flipLine) got.push('flip');
   if (e.spinThrough >= ASKS.spinThrough) got.push('spin');
   if (e.chain >= ASKS.chain) got.push('chain');
-  if (e.overTraffic > 0) got.push('traffic');
-  if (e.surfs > 0) got.push('surfer');
-  if (e.flowers >= 3) got.push('bouquet');
+  if (e.overTraffic >= ASKS.overTraffic) got.push('traffic');
+  if (e.surfLine >= ASKS.surfLine) got.push('surfer');
+  if (e.bouquets >= ASKS.bouquets) got.push('bouquet');
   if (e.flowersEver >= e.levels * 3) got.push('garden');
-  if (e.paoTotal > 0 && e.pao >= e.paoTotal) got.push('baker');
-  if (e.caramelo) got.push('caramelo');
+  if (e.paoEver >= ASKS.pao) got.push('baker');
+  if (e.peopleEver >= ASKS.people) got.push('crowd');
+  if (e.caramelo && last) got.push('caramelo');
   if (e.whistled >= ASKS.whistled) got.push('lifeguard');
-  if (e.level === e.levels && e.flawless) got.push('olympic');
-  if (e.closest < ASKS.close && e.lost === 0) got.push('close');
+  if (last && e.flawless) got.push('olympic');
+  if (e.closest < ASKS.close && e.lost === 0 && e.people === e.peopleTotal && e.peopleTotal >= ASKS.closeLine) got.push('close');
   return got;
 }
 

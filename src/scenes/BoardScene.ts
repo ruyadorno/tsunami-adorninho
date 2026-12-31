@@ -17,17 +17,18 @@ import { Shore } from '../views/shore';
 import { INK, Layer } from '../views/ui';
 import type { GameData } from './GameScene';
 
-const COLUMNS = 4;
-const TILE = { w: 50, h: 44, left: 14, top: 26, dx: 54, dy: 50 };
+const COLUMNS = 7;
+const TILE = { w: 30, h: 42, left: 9, top: 24, dx: 32, dy: 46 };
 /** The sky of each hour and the ground of each place, as a tile shows them. */
-const SKY: Readonly<Record<Level['hour'], number>> = { morning: 0x7ad0f0, midday: 0x3aa8e8, afternoon: 0xf0a850, sunset: 0xe86a78, night: 0x1c2468 };
+const SKY: Readonly<Record<Level['hour'], number>> = { morning: 0x7ad0f0, midday: 0x3aa8e8, afternoon: 0xf0a850, sunset: 0xe86a78, dusk: 0x7a4ca8, night: 0x1c2468, dawn: 0xf4a8b8 };
 const GROUND: Readonly<Record<Level['place'], number>> = { seafront: 0xf4d898, street: 0x6a687e, village: 0xc8603a, lighthouse: 0x5aa84a };
 /** After the tiles, the cursor goes to the word under them. */
 const BACK = LEVELS.length;
 
 /**
- * The board: the twelve levels as tiles, a place to a row and an hour to a column, with the
- * hibiscus each has given. A level opens when the one before it is finished, and stays open.
+ * The board: the twenty-one levels as tiles, a place to a row of seven, each with the sky of its
+ * hour and the hibiscus it has given. A level opens when the one before it is finished, and
+ * stays open.
  */
 export class BoardScene extends Phaser.Scene {
   private shore!: Shore;
@@ -66,7 +67,7 @@ export class BoardScene extends Phaser.Scene {
       ink.setDepth(n.depth - 0.05);
       const flowers = storage.flowers(level.n);
       for (let k = 0; k < 3; k++) {
-        const f = ui.image(x + 13 + k * 12, y + 32, 'things', 'hibiscus').setScale(0.75);
+        const f = ui.image(x + 6 + k * 9, y + 31, 'things', 'hibiscus').setScale(0.6);
         if (k >= flowers) f.setTint(0x2a2048).setAlpha(open ? 0.85 : 0.4);
       }
     });

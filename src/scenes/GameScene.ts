@@ -93,8 +93,12 @@ interface Afloat {
 /** Where in its picture a thing meets the ground, across it, when that is not the middle. */
 const FOOT: Readonly<Record<string, number>> = { coqueiro: 0.84 };
 /** The light of each hour on whatever stands on the ground: the ground's own picture is painted in it already. */
-const LIGHT: Readonly<Record<Level['hour'], number>> = { morning: 0xffffff, midday: 0xffffff, afternoon: 0xffeeda, sunset: 0xffd8cc, night: 0x8c9cf0 };
+const LIGHT: Readonly<Record<Level['hour'], number>> = { morning: 0xffffff, midday: 0xffffff, afternoon: 0xffeeda, sunset: 0xffd8cc, dusk: 0xd4bce8, night: 0x8c9cf0, dawn: 0xffe2e6 };
+/** The same on the water, at the hours that colour it. */
+const SEA_LIGHT: Readonly<Partial<Record<Level['hour'], number>>> = { dusk: 0xd2c4f2, night: 0x9cb0f4, dawn: 0xffeaf0 };
 const RAINY = 0xc4d6e6;
+/** How far over the ground what flies is drawn: the height of a jump. Its shadow stays under it. */
+const LIFT = 14;
 /** The buttons a lesson of the start card shows beside its words. */
 const PRESSES: Readonly<Record<Lesson, readonly Intent[]>> = {
   steer: ['left', 'right'],
@@ -108,6 +112,12 @@ const PRESSES: Readonly<Record<Lesson, readonly Intent[]>> = {
   wet: [],
   board: [],
   alley: [],
+  weed: ['jump'],
+  mud: ['jump'],
+  gull: [],
+  flags: [],
+  wind: [],
+  fast: [],
 };
 /** Caramelo is in the pictures of the things (tools/art/caramelo.py), going the viewer's right, and everybody else among the people. */
 const DOG = 'caramelo';
@@ -170,6 +180,10 @@ export class GameScene extends Phaser.Scene {
   /** The light of the hour, laid on everything that is not the ground. */
   private light = 0xffffff;
   private rain?: Phaser.GameObjects.TileSprite;
+  /** The streaks of a gust, and how much of it is showing. */
+  private gust?: Phaser.GameObjects.TileSprite;
+  private blowing = 0;
+  private gustWay = 1;
   private beam?: Phaser.GameObjects.Image;
   /** Where the lamp of the lighthouse is on the level, when the level has one. */
   private lamp = { x: VIEW / 2, y: Infinity };
@@ -235,7 +249,7 @@ export class GameScene extends Phaser.Scene {
 
     this.view = fitCamera(this).setBackgroundColor('#0b2a5c');
     this.add.image(0, 0, this.ground).setOrigin(0, 0).setDepth(DEPTH.ground);
-    this.water = new Water(this, this.level.hour === 'night' ? 0x9cb0f4 : 0xffffff);
+    this.water = new Water(this, SEA_LIGHT[this.level.hour] ?? 0xffffff);
     this.level.things.forEach((thing, i) => (this.shown[i] = this.show(thing)));
     for (const s of this.shown) s?.main.setTint(this.light);
     this.houses();
@@ -350,6 +364,14 @@ export class GameScene extends Phaser.Scene {
       case 'spin':
         sfx('slide');
         this.call(run.x, run.y - 34, STR.calls.spin, INK.white);
+        break;
+      case 'soft':
+        sfx('door');
+        this.call(run.x, run.y - 34, STR.calls.soft, INK.white);
+        break;
+      case 'wind':
+        sfx('sprint');
+        this.call(VIEW / 2 - Math.sign(h.push) * 60, run.y - 60, STR.calls.wind, INK.white, 'arcade');
         break;
       case 'stumble':
         sfx('hit');
@@ -481,7 +503,11 @@ export class GameScene extends Phaser.Scene {
       case 'pao':
         return { thing, main: at('pao', thing.y + 4), shadow: this.add.image(thing.x, thing.y + 4, 'things', 'shadow').setScale(0.5) };
       case 'low':
+        // What is hung at the height of a jump is drawn up there, with its shadow on the ground under it.
+        if (thing.fly !== undefined) return { thing, main: at(thing.sprite, thing.y - LIFT), shadow: this.add.image(thing.x, thing.y + 1, 'things', 'shadow-big').setScale(thing.rx / 20, 0.5).setAlpha(0.7) };
         return { thing, main: at(thing.sprite, thing.y + thing.ry) };
+      case 'soft':
+        return { thing, main: at(thing.sprite, thing.y + thing.ry + 2) };
       case 'tall':
         return { thing, main: at(thing.sprite, thing.y + thing.ry), foam: this.foam(thing.x, thing.y + thing.ry - 1, Math.min(96, thing.rx * 2 + 8)) };
       case 'parasol':
@@ -497,7 +523,7 @@ export class GameScene extends Phaser.Scene {
         const frame = (thing.frames ?? 2) > 1 ? `${thing.sprite}-0` : thing.sprite;
         const wide = thing.rx > 12;
         const shadow = this.add.image(thing.x, thing.y + thing.ry, 'things', wide ? 'shadow-big' : 'shadow').setScale(wide ? thing.rx / 20 : thing.rx / 9, 1);
-        return { thing, main: this.add.sprite(thing.x, thing.y + thing.ry, 'things', frame).setOrigin(0.5, 1), shadow };
+        return { thing, main: this.add.sprite(thing.x, thing.y + thing.ry - (thing.fly === undefined ? 0 : LIFT), 'things', frame).setOrigin(0.5, 1), shadow };
       }
       case 'thrown':
         // It is in the wave until the wave throws it.
@@ -539,9 +565,12 @@ export class GameScene extends Phaser.Scene {
   /** Rain, and the night with the beam of the lighthouse going over it. */
   private weather(): void {
     this.rain = undefined;
+    this.gust = undefined;
+    this.blowing = 0;
     this.beam = undefined;
     this.night = undefined;
     if (this.level.rain) this.rain = this.add.tileSprite(0, 0, VIEW, VIEW, 'rain').setOrigin(0, 0).setDepth(DEPTH.calls - 20);
+    if (this.level.winds) this.gust = this.add.tileSprite(0, 0, VIEW, VIEW, 'wind').setOrigin(0, 0).setDepth(DEPTH.calls - 19).setAlpha(0);
     this.lamp = { x: VIEW / 2, y: Infinity };
     for (const t of this.level.things) if (t.kind === 'prop' && t.room && t.lamp !== undefined) this.lamp = { x: t.x, y: t.y - t.room[1] + t.lamp };
     if (this.level.hour === 'night') {
@@ -743,7 +772,7 @@ export class GameScene extends Phaser.Scene {
     storage.saveFlowers(level.n, flowers);
     storage.saveBest(level.n, run.score - this.cameWith);
     storage.saveReached(level.n + 1);
-    this.toast.push(storage.pasteStickers(this.stickers(flowers), isoDay()));
+    this.toast.push(storage.pasteStickers(this.stickers(), isoDay()));
 
     const count = new Layer(this, DEPTH.ui + 10);
     this.count = count;
@@ -792,7 +821,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** The stickers this level has earned, from how it went. */
-  private stickers(flowers: number): ReturnType<typeof forLevel> {
+  private stickers(): ReturnType<typeof forLevel> {
     const level = this.level;
     const run = this.run;
     const things = level.things;
@@ -803,25 +832,27 @@ export class GameScene extends Phaser.Scene {
     // With the lifeguard in the line, whoever stood within his whistle and is in the line too was woken by it.
     const guard = things.find((t) => t.kind === 'person' && t.who === 'salvavidas');
     const whistled = guard && inLine('salvavidas') ? run.line.filter((i) => things[i] !== guard && Math.abs(things[i]!.y - guard.y) <= WHISTLE.reach).length : 0;
-    const flowersEver = LEVELS.reduce((sum, l) => sum + storage.flowers(l.n), 0);
+    const kept = LEVELS.map((l) => storage.flowers(l.n));
     const s = run.stats;
+    const totals = storage.addTotals(s.pao, run.line.length);
     return forLevel({
       level: level.n,
       levels: LEVELS.length,
       people: run.line.length,
       peopleTotal: peopleIn(level),
-      flowers,
-      flowersEver,
-      pao: s.pao,
-      paoTotal: things.filter((t) => t.kind === 'pao').length,
+      bouquets: kept.filter((n) => n >= 3).length,
+      flowersEver: kept.reduce((sum, n) => sum + n, 0),
+      paoEver: totals.pao,
+      peopleEver: totals.people,
       stumbles: s.stumbles,
       lost: s.lost,
       closest: s.closest,
+      surges: (level.surges ?? []).length > 0,
       chain: s.chain,
       spinThrough: s.spinThrough,
       flipLine: s.flipLine,
       overTraffic: s.overTraffic,
-      surfs: s.surfs,
+      surfLine: s.surfLine,
       caramelo: inLine(DOG),
       whistled,
       flawless: this.flawless && this.from === 1,
@@ -965,7 +996,9 @@ export class GameScene extends Phaser.Scene {
         this.float(sprite, t.x);
         return;
       }
-      s.main.setDepth(band + t.y);
+      // Seaweed and mud lie flat: everybody is drawn over them, and so is the water. What flies is over everybody near it.
+      const flying = (t.kind === 'low' || t.kind === 'mover') && t.fly !== undefined;
+      s.main.setDepth(t.kind === 'soft' ? DEPTH.under + t.y : flying ? DEPTH.over + t.y + 30 : band + t.y);
       s.shadow?.setDepth(band + t.y - 0.5).setVisible(!wet);
       s.foam?.setDepth(DEPTH.over + t.y + 0.5).setVisible(wet);
       s.lights?.setDepth(band + t.y + 0.2);
@@ -973,6 +1006,13 @@ export class GameScene extends Phaser.Scene {
 
     for (const w of this.walls) w.foam.setDepth(DEPTH.over + w.foot + 0.5).setVisible(this.waveY > w.foot);
     this.rain?.setPosition(0, camTop).setTilePosition(Math.round(time / 22), Math.round(-time / 3));
+    // A gust shows as long as it blows, and goes the way it pushes.
+    if (this.gust) {
+      const push = this.stage === 'run' || this.stage === 'tip' ? run.wind : 0;
+      this.blowing += ((push === 0 ? 0 : 1) - this.blowing) * Math.min(1, this.tick * 9);
+      if (push !== 0) this.gustWay = Math.sign(push);
+      this.gust.setPosition(0, camTop).setAlpha(this.blowing).tilePositionX -= this.gustWay * this.tick * 260;
+    }
     this.night?.setPosition(0, camTop);
     // The beam comes up the level from the lamp, and from under the view for as long as the lamp is further off than that.
     this.beam?.setPosition(this.lamp.x, Math.min(this.lamp.y, camTop + VIEW + 30)).setRotation(Math.PI + Math.sin(time / 1700) * 0.7);

@@ -1,5 +1,5 @@
 import { SHOWN_ADDRESS } from '../config';
-import { type GameEnd, LEVEL_COUNT, type Reached, reachedOf } from '../game/share';
+import { type GameEnd, LEVEL_COUNT, PER_PLACE, type Reached, reachedOf } from '../game/share';
 import { STICKER_COLUMNS, STICKER_SIDE } from '../game/stickers';
 import { points } from '../game/words';
 import { levelByNumber } from '../levels';
@@ -19,7 +19,7 @@ const RED = '#cf3340';
 /** One colour a place, for the row of levels: the seafront's sand, the street's lane, the village's roofs. */
 const PLACE = ['#f0a020', '#c2503c', '#3f8ed0'] as const;
 /** The level whose end each postcard is a picture of. */
-const PHOTO: Readonly<Record<Reached, number>> = { seafront: 1, street: 6, village: 10, lighthouse: 12 };
+const PHOTO: Readonly<Record<Reached, number>> = { seafront: 1, street: 9, village: 16, lighthouse: 21 };
 const CROWD = ['banhista', 'turista', 'menina', 'salvavidas', 'vendedor', 'vovo', 'pescador', 'surfista'] as const;
 
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -150,25 +150,25 @@ function gameName(ctx: CanvasRenderingContext2D, x: number, y: number, size: num
   ctx.fillText(STR.name, x, y);
 }
 
-/** The twelve levels as boxes, a colour a place: filled for each one finished. */
+/** The twenty-one levels as boxes, a colour a place: filled for each one finished. */
 function levels(ctx: CanvasRenderingContext2D, cleared: number, y: number): void {
-  const box = 52;
-  const gap = 12;
-  const group = 28;
+  const box = 36;
+  const gap = 6;
+  const group = 20;
   const total = LEVEL_COUNT * box + (LEVEL_COUNT - 3) * gap + 2 * group;
   let x = (SIDE - total) / 2;
-  pixel(ctx, 20);
+  pixel(ctx, 16);
   ctx.textAlign = 'center';
   for (let n = 0; n < LEVEL_COUNT; n++) {
-    const colour = PLACE[Math.floor(n / 4)]!;
+    const colour = PLACE[Math.floor(n / PER_PLACE)]!;
     ctx.lineWidth = 4;
     ctx.strokeStyle = colour;
     ctx.fillStyle = n < cleared ? colour : PAPER;
     ctx.fillRect(x, y, box, box);
     ctx.strokeRect(x, y, box, box);
     ctx.fillStyle = n < cleared ? '#ffffff' : colour;
-    ctx.fillText(String(n + 1), x + box / 2 + 1, y + box / 2 + 11);
-    x += box + (n % 4 === 3 ? group : gap);
+    ctx.fillText(String(n + 1), x + box / 2 + 1, y + box / 2 + 8);
+    x += box + (n % PER_PLACE === PER_PLACE - 1 ? group : gap);
   }
 }
 

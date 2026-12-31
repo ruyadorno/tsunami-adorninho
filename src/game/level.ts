@@ -23,6 +23,24 @@ export interface Low {
   rx: number;
   ry: number;
   h: number;
+  /**
+   * How high it hangs, when it hangs: bunting across the fair. Whoever runs under it is not
+   * touched, and whoever is at least this high in the air when he gets to it is tripped.
+   */
+  fly?: number;
+}
+
+/**
+ * Something soft underfoot: seaweed the tide left on the sand, mud in a street. It trips nobody.
+ * Whoever runs through it is slowed for as long as he is in it, and whoever is in the air over it is not.
+ */
+export interface Soft {
+  kind: 'soft';
+  sprite: string;
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
 }
 
 /** Something too tall to jump: a kiosk, a palm. It stays standing when the water gets to it. */
@@ -90,6 +108,8 @@ export interface Mover {
   loop?: boolean;
   /** How many pictures its walk has, when it has more than one. */
   frames?: number;
+  /** How high it flies, when it flies: a seagull. It is nothing to whoever is on the ground, and trips whoever is at least this high. */
+  fly?: number;
 }
 
 /**
@@ -127,10 +147,10 @@ export interface Prop {
   lamp?: number;
 }
 
-export type Thing = Pao | Low | Tall | Parasol | Crate | Board | Person | Mover | Thrown | Prop;
+export type Thing = Pao | Low | Soft | Tall | Parasol | Crate | Board | Person | Mover | Thrown | Prop;
 
 export type Place = 'seafront' | 'street' | 'village' | 'lighthouse';
-export type Hour = 'morning' | 'midday' | 'afternoon' | 'sunset' | 'night';
+export type Hour = 'morning' | 'midday' | 'afternoon' | 'sunset' | 'dusk' | 'night' | 'dawn';
 /** What is underfoot. Only the painter of the level's picture needs to know. */
 export type Ground = 'sand' | 'promenade' | 'cyclelane' | 'road' | 'market' | 'pier' | 'cobble' | 'stairs' | 'grass' | 'deck';
 
@@ -147,6 +167,13 @@ export interface Surge {
   long: number;
 }
 
+/** A stretch of the level the wind blows across, in gusts: each pushes him to one side, to the right above zero, in pixels a second. */
+export interface Wind {
+  from: number;
+  to: number;
+  push: number;
+}
+
 /**
  * A stretch between houses: he can only be in one of its ways, each a gap from `left` to `right`.
  * Whoever arrives in front of a wall is turned into the nearest way, and trips.
@@ -160,7 +187,7 @@ export interface Alley {
 }
 
 /** What a level teaches on its start card. */
-export type Lesson = 'steer' | 'hop' | 'crate' | 'bounce' | 'spin' | 'flip' | 'leap' | 'surge' | 'wet' | 'board' | 'alley';
+export type Lesson = 'steer' | 'hop' | 'crate' | 'bounce' | 'spin' | 'flip' | 'leap' | 'surge' | 'wet' | 'board' | 'alley' | 'weed' | 'mud' | 'gull' | 'flags' | 'wind' | 'fast';
 
 export interface Level {
   n: number;
@@ -183,6 +210,7 @@ export interface Level {
   rain?: boolean;
   surges?: readonly Surge[];
   alleys?: readonly Alley[];
+  winds?: readonly Wind[];
   /** What its start card shows as new, at most three. */
   teaches: readonly Lesson[];
 }

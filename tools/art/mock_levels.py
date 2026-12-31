@@ -228,6 +228,12 @@ def tinted(im, mode):
         a = a * np.array([1.0, 0.86, 0.80]) + np.array([24, 6, 14])
     elif mode == 'afternoon':
         a = a * np.array([1.0, 0.93, 0.84]) + np.array([10, 4, 0])
+    elif mode == 'dusk':
+        g = a.mean(axis=2, keepdims=True)
+        a = (g + (a - g) * 0.6) * np.array([0.80, 0.70, 0.90]) + np.array([14, 6, 30])
+    elif mode == 'dawn':
+        g = a.mean(axis=2, keepdims=True)
+        a = (g + (a - g) * 0.85) * np.array([0.98, 0.90, 0.90]) + np.array([14, 10, 22])
     elif mode == 'night':
         a = a * np.array([0.46, 0.52, 0.86]) + np.array([4, 6, 30])
     elif mode == 'rain':

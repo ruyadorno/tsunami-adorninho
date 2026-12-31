@@ -3,7 +3,7 @@ import { SevenSeg } from './sevenseg';
 export interface HudValues {
   score: number;
   lives: number;
-  stage: string; // " 1" to "12"
+  stage: string; // " 1" to "21"
   /** The gap between him and the water, in metres. */
   wave: number;
 }

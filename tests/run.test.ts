@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Level, Thing } from '../src/game/level';
 import { type Buttons, IDLE, begin, follower, fork, gapOf, multiplier, step, tally } from '../src/game/run';
-import { FLIP, LEAP, LINE, PAYS, PUSH, RUN, SPIN, STEP, STUMBLE, SURF, WAVE } from '../src/tuning';
+import { FLIP, LEAP, LINE, PAYS, PUSH, RUN, SOFT, SPIN, STEP, STUMBLE, SURF, WAVE, WIND } from '../src/tuning';
 
 const level = (things: Thing[] = [], more: Partial<Level> = {}): Level => ({
   n: 0,
@@ -487,5 +487,100 @@ describe('the end of the wave', () => {
     expect(gapOf(surged)).toBeLessThan(gapOf(calm) - 5);
     for (let i = 0; i < 60 * 4; i++) for (const run of [calm, surged]) step(run, IDLE);
     expect(gapOf(surged)).toBeCloseTo(gapOf(calm), 1);
+  });
+});
+
+describe('what the new levels bring', () => {
+  const weed: Thing = { kind: 'soft', sprite: 'sargaco-big', x: 120, y: 320, rx: 25, ry: 9 };
+  const gull: Thing = { kind: 'low', sprite: 'bandeirinhas', x: 120, y: 260, rx: 30, ry: 4, h: 0, fly: 11 };
+
+  it('slows him on soft ground, without a stumble, and says so once', () => {
+    const run = begin(level([weed]));
+    const clean = begin(level());
+    const seen: string[] = [];
+    for (let i = 0; i < 60 * 5; i++) {
+      step(run, IDLE);
+      step(clean, IDLE);
+      seen.push(...run.happened.map((h) => h.what));
+    }
+    // The length of the patch under his feet, at two thirds of his speed.
+    const long = 2 * (weed.ry + RUN.body.ry);
+    expect(Math.abs(clean.y - run.y - (long / SOFT.slow - long))).toBeLessThan(2);
+    expect(run.stats.stumbles).toBe(0);
+    expect(seen.filter((w) => w === 'soft')).toHaveLength(1);
+    expect(gapOf(run)).toBeLessThan(gapOf(clean) - 2);
+  });
+
+  it('lets a jump over soft ground cost nothing', () => {
+    const run = begin(level([weed]));
+    const clean = begin(level());
+    wait(run, 1.72);
+    step(run, press('jump'));
+    wait(run, 1.2, hold({ jump: true }));
+    wait(clean, 1.72 + 1.2 + STEP);
+    expect(run.y).toBeCloseTo(clean.y, 5);
+    expect(run.soft).toBe(false);
+  });
+
+  it('lets him run under what flies, and trips whoever jumps into it', () => {
+    const under = begin(level([gull]));
+    wait(under, 2);
+    expect(under.stats.stumbles).toBe(0);
+
+    const into = begin(level([gull]));
+    wait(into, 0.72);
+    step(into, press('jump'));
+    wait(into, 1, hold({ jump: true }));
+    expect(into.stats.stumbles).toBe(1);
+  });
+
+  it('blows him across in gusts, harder in the air, and never while it lulls', () => {
+    const windy = (): ReturnType<typeof begin> => begin(level([], { winds: [{ from: 230, to: 2000, push: 60 }] }));
+    const run = windy();
+    wait(run, 0.45);
+    expect(run.x).toBe(120);
+    const seen: number[] = [];
+    for (let i = 0; i < Math.round((WIND.blow + 0.1) / STEP); i++) {
+      step(run, IDLE);
+      for (const h of run.happened) if (h.what === 'wind') seen.push(h.push);
+    }
+    expect(seen).toEqual([60]);
+    expect(run.x).toBeGreaterThan(120 + 60 * WIND.blow * 0.9);
+    const blown = run.x;
+    wait(run, WIND.lull - 0.2);
+    expect(run.x).toBeCloseTo(blown, 0);
+
+    const ground = windy();
+    const air = windy();
+    wait(ground, 0.4);
+    wait(air, 0.4);
+    step(ground, IDLE);
+    step(air, press('jump'));
+    wait(ground, 0.5);
+    wait(air, 0.5, hold({ jump: true }));
+    expect(air.x - 120).toBeGreaterThan((ground.x - 120) * 1.3);
+  });
+
+  it('ends the warning of a big wave that the red crate throws back', () => {
+    const run = begin(level([{ kind: 'crate', colour: 'red', holds: 'push', x: 120, y: 300 }], { wave: 59, surges: [{ at: 250, long: 3 }] }));
+    const seen: string[] = [];
+    wait(run, 1.2);
+    step(run, press('jump'));
+    for (let i = 0; i < 90; i++) {
+      step(run, hold({ jump: i < 12 }));
+      seen.push(...run.happened.map((h) => h.what));
+    }
+    expect(seen).toContain('push');
+    expect(seen.indexOf('surge-end')).toBeGreaterThanOrEqual(0);
+    expect(seen.indexOf('surge-end')).toBeLessThanOrEqual(seen.indexOf('push'));
+    expect(run.surge).toBe(0);
+  });
+
+  it('remembers the longest line that rode a surfboard', () => {
+    const sleeper = (x: number, y: number): Thing => ({ kind: 'person', who: 'banhista', doing: 'sleep', x, y });
+    const run = begin(level([sleeper(130, 215), sleeper(110, 225), { kind: 'board', x: 120, y: 250 }]));
+    wait(run, 1.5);
+    expect(run.surf).toBeGreaterThan(0);
+    expect(run.stats.surfLine).toBe(2);
   });
 });

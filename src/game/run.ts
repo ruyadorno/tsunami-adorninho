@@ -1,4 +1,4 @@
-import { ALLEY, BOUNCE, CARVE, FETCH, FLIP, HOP, LEAP, LINE, PAYS, PUSH, RUN, SPIN, STEP, STUMBLE, SURF, SURGE, WAVE, WET, WHISTLE } from '../tuning';
+import { ALLEY, BOUNCE, CARVE, FETCH, FLIP, HOP, LEAP, LINE, PAYS, PUSH, RUN, SOFT, SPIN, STEP, STUMBLE, SURF, SURGE, WAVE, WET, WHISTLE, WIND } from '../tuning';
 import { VIEW } from '../config';
 import type { Alley, Level, Thing } from './level';
 
@@ -36,6 +36,9 @@ export type Trick = 'flip' | 'leap' | 'bounce' | 'dodge' | 'crate';
 export type Happening =
   | { what: 'hop' | 'land' | 'spin' | 'leap' | 'flip-start' | 'stumble' | 'freeze' | 'push' | 'life' | 'caught' | 'safe' }
   | { what: 'surge-warn' | 'surge' | 'surge-end' | 'surf' | 'surf-end' | 'whistle' | 'break' }
+  /** He has run into soft ground, and a gust of wind has begun to blow on him: to the right above zero. */
+  | { what: 'soft' }
+  | { what: 'wind'; push: number }
   | { what: 'trick'; trick: Trick; points: number; chain: number; x: number; y: number }
   | { what: 'pao'; thing: number; points: number }
   | { what: 'crate' | 'board' | 'thrown'; thing: number }
@@ -65,6 +68,8 @@ export interface Stats {
   /** Flips that went over something driving by. */
   overTraffic: number;
   surfs: number;
+  /** The most people there were behind him while he rode the board. */
+  surfLine: number;
   pao: number;
 }
 
@@ -110,6 +115,13 @@ export interface Run {
   surged: boolean[];
   /** How long he has left on the surfboard. */
   surf: number;
+  /** True while he is in seaweed or mud, which slows him. */
+  soft: boolean;
+  /** How hard the wind is pushing him now, in pixels a second: to the right above zero, and zero in a lull or out of it. */
+  wind: number;
+  /** The stretch of wind he is in, by index in `level.winds` (or -1), and for how long he has been in it. */
+  zone: number;
+  gust: number;
   /** Things that are gone: pão taken, crates opened, people woken, what was thrown and has slid away. By index in `level.things`. */
   gone: boolean[];
   /** Where each moving thing is now, by index: across for a mover, down the level for something thrown. */
@@ -162,6 +174,10 @@ export function begin(level: Level, score = 0): Run {
     warned: (level.surges ?? []).map(() => false),
     surged: (level.surges ?? []).map(() => false),
     surf: 0,
+    soft: false,
+    wind: 0,
+    zone: -1,
+    gust: 0,
     gone: things.map(() => false),
     moverX: things.map((t) => (t.kind === 'mover' ? t.x : 0)),
     thrownY: things.map(() => Number.NaN),
@@ -174,7 +190,7 @@ export function begin(level: Level, score = 0): Run {
     chainUntil: 0,
     through: 0,
     over: false,
-    stats: { stumbles: 0, jumps: 0, flips: 0, spins: 0, leaps: 0, bounces: 0, dodges: 0, crates: 0, lost: 0, closest: level.gap, chain: 0, spinThrough: 0, flipLine: 0, overTraffic: 0, surfs: 0, pao: 0 },
+    stats: { stumbles: 0, jumps: 0, flips: 0, spins: 0, leaps: 0, bounces: 0, dodges: 0, crates: 0, lost: 0, closest: level.gap, chain: 0, spinThrough: 0, flipLine: 0, overTraffic: 0, surfs: 0, surfLine: 0, pao: 0 },
     happened: [],
   };
 }
@@ -286,6 +302,8 @@ function open(run: Run, i: number, t: Extract<Thing, { kind: 'crate' }>): void {
     run.happened.push({ what: 'freeze' });
   } else if (t.holds === 'push') {
     run.waveY -= PUSH.metres * WAVE.metre;
+    // A big wave that was on is thrown back with the rest, so its warning is over too.
+    if (run.surge > 0) run.happened.push({ what: 'surge-end' });
     run.surge = 0;
     run.owed = 0;
     run.happened.push({ what: 'push' });
@@ -329,7 +347,8 @@ function move(run: Run, b: Buttons): void {
   const dt = STEP;
   run.sinceSpin += dt;
   run.wantJump = b.pressed.jump ? HOP.buffer : Math.max(0, run.wantJump - dt);
-  let forward: number = run.surf > 0 ? SURF.speed : RUN.speed;
+  // Soft ground holds whoever is on it. The board rides over it, and so does a jump.
+  let forward: number = run.surf > 0 ? SURF.speed : run.soft && run.mode !== 'air' ? RUN.speed * SOFT.slow : RUN.speed;
 
   // A side pressed twice is a spin. The first press has already begun a carve, so nothing waited for the second.
   for (const [name, side] of [['left', -1], ['right', 1]] as const) {
@@ -403,7 +422,17 @@ function move(run: Run, b: Buttons): void {
     if (run.left <= 0) run.mode = 'run';
   }
 
-  run.x = Math.max(RUN.edge, Math.min(VIEW - RUN.edge, run.x + run.vx * dt));
+  // The wind is not a turn of his: it moves him across whatever he does, and more when his feet are
+  // off the ground. It comes in gusts, and the first one as he runs into it.
+  const winds = run.level.winds ?? [];
+  const zone = winds.findIndex((w) => run.y >= w.from && run.y < w.to);
+  run.gust = zone === run.zone ? run.gust + dt : 0;
+  run.zone = zone;
+  const wind = zone >= 0 && run.gust % (WIND.blow + WIND.lull) < WIND.blow ? winds[zone]!.push : 0;
+  if (wind !== 0 && run.wind === 0) run.happened.push({ what: 'wind', push: wind });
+  run.wind = wind;
+  const blown = wind * (run.mode === 'air' ? WIND.air : 1);
+  run.x = Math.max(RUN.edge, Math.min(VIEW - RUN.edge, run.x + (run.vx + blown) * dt));
   if (run.x === RUN.edge || run.x === VIEW - RUN.edge) run.vx = run.mode === 'spin' || run.leaping ? run.vx : 0;
   run.y += forward * dt;
   walls(run);
@@ -432,9 +461,9 @@ function land(run: Run): void {
     const t = things[i]!;
     if (run.gone[i]) continue;
     if (t.kind === 'crate' && over(t, 10, 8, run.x, run.y)) open(run, i, t);
-    else if (t.kind === 'low' && over(t, t.rx, t.ry, run.x, run.y)) return stumble(run);
+    else if (t.kind === 'low' && t.fly === undefined && over(t, t.rx, t.ry, run.x, run.y)) return stumble(run);
     else if (t.kind === 'tall' && over(t, t.rx, t.ry, run.x, run.y)) return stumble(run);
-    else if (t.kind === 'mover' && over({ x: run.moverX[i]!, y: t.y }, t.rx, t.ry, run.x, run.y)) return stumble(run);
+    else if (t.kind === 'mover' && t.fly === undefined && over({ x: run.moverX[i]!, y: t.y }, t.rx, t.ry, run.x, run.y)) return stumble(run);
   }
   if (run.mode !== 'run') return;
   if (flipped) {
@@ -453,8 +482,15 @@ function wake(run: Run, i: number, side: -1 | 1): void {
   run.happened.push({ what: 'wake', thing: i, side });
 }
 
-/** Something that moves has reached him: a spin lets it through, height clears it, anything else trips. */
-function meet(run: Run, i: number, h: number): void {
+/**
+ * Something that moves has reached him: a spin lets it through, height clears it, anything else
+ * trips. What flies is the other way up: it has only whoever is as high as it is.
+ */
+function meet(run: Run, i: number, h: number, fly?: number): void {
+  if (fly !== undefined) {
+    if (run.z >= fly) stumble(run);
+    return;
+  }
   // What a spin let through goes on through, however long it is.
   if (run.dodged[i]) return;
   if (run.mode === 'spin') {
@@ -475,6 +511,7 @@ function touch(run: Run): void {
     const t = things[i]!;
     return t.kind === 'person' && t.who === 'caramelo';
   });
+  let soft = false;
   for (let i = 0; i < things.length; i++) {
     const t = things[i]!;
     if (t.kind === 'mover') {
@@ -527,7 +564,12 @@ function touch(run: Run): void {
         }
         break;
       case 'low':
-        if (run.z < t.h && over(t, t.rx, t.ry, run.x, run.y)) stumble(run, Math.sign(run.x - t.x) * 30);
+        if (t.fly !== undefined) {
+          if (run.z >= t.fly && over(t, t.rx, t.ry, run.x, run.y)) stumble(run);
+        } else if (run.z < t.h && over(t, t.rx, t.ry, run.x, run.y)) stumble(run, Math.sign(run.x - t.x) * 30);
+        break;
+      case 'soft':
+        if (onGround && run.surf <= 0 && over(t, t.rx, t.ry, run.x, run.y)) soft = true;
         break;
       case 'tall':
         // Too tall to get over and too solid to get through: he is turned aside as well as tripped.
@@ -561,13 +603,15 @@ function touch(run: Run): void {
         } else if (onGround && over(t, 3, 2, run.x, run.y)) stumble(run, Math.sign(run.x - t.x) * 50);
         break;
       case 'mover':
-        if (over({ x: run.moverX[i]!, y: t.y }, t.rx, t.ry, run.x, run.y)) meet(run, i, t.h);
+        if (over({ x: run.moverX[i]!, y: t.y }, t.rx, t.ry, run.x, run.y)) meet(run, i, t.h, t.fly);
         else run.dodged[i] = false;
         break;
       default:
         break;
     }
   }
+  if (soft && !run.soft) run.happened.push({ what: 'soft' });
+  run.soft = soft;
 }
 
 /** Where the last of the line is, or he himself with nobody behind him. */
@@ -628,6 +672,7 @@ function chase(run: Run): void {
 
   if (run.surf > 0) {
     // On the board the wave is the ride: it stays at his heels and takes nobody.
+    run.stats.surfLine = Math.max(run.stats.surfLine, run.line.length);
     run.surf = Math.max(0, run.surf - dt);
     run.waveY = run.y - SURF.heels;
     if (run.surf === 0) {

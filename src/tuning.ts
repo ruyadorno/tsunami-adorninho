@@ -145,6 +145,15 @@ export const AFLOAT = {
 /** Wet ground: the share of his grip that is left, so turns start late and end late. */
 export const WET = { grip: 0.42 } as const;
 
+/** Soft ground (seaweed, mud): the share of his speed he keeps while he is in it. In the air it is nothing to him. */
+export const SOFT = { slow: 0.65 } as const;
+
+/**
+ * Wind pushes him sideways at each stretch's own speed, and this much harder while he is in the
+ * air. It comes in gusts: it blows for so long, then drops for so long, from the moment he runs into it.
+ */
+export const WIND = { air: 1.6, blow: 1.1, lull: 1 } as const;
+
 /** The breakwater in a red crate throws the wave back this many metres. */
 export const PUSH = { metres: 9 } as const;
 

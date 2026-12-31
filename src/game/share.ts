@@ -1,4 +1,5 @@
 import { STR } from '../strings';
+import { LEVEL_COUNT } from './moved';
 import { fill, points } from './words';
 
 /**
@@ -11,7 +12,7 @@ import { fill, points } from './words';
 export interface GameEnd {
   name: string;
   score: number;
-  /** The levels finished, from none to all twelve. */
+  /** The levels finished, from none to all twenty-one. */
   cleared: number;
   /** The people brought to a deck, over the whole game. */
   people: number;
@@ -23,14 +24,15 @@ export interface Dare {
   score: number;
 }
 
-export const LEVEL_COUNT = 12;
-const PER_PLACE = 4;
+export { LEVEL_COUNT };
+/** Each of the three places has this many levels, the lighthouse being the last of the village's. */
+export const PER_PLACE = 7;
 /** The seafront, the street market, the village. */
 const MARKS = ['🏖️', '🛍️', '🏘️'] as const;
 /** A link is typed by hand sooner or later, so a score in one is kept within what the board can show. */
 const MOST = 9999999;
 const CLEARED = '✅';
-const keycap = (n: number): string => (n < 10 ? `${n}\uFE0F\u20E3` : n === 10 ? '🔟' : '🌊');
+const AHEAD = '⬜';
 
 /** Where a game got to, as the postcards have it: one of the three places, or all the way. */
 export type Reached = 'seafront' | 'street' | 'village' | 'lighthouse';
@@ -40,11 +42,11 @@ export function reachedOf(cleared: number): Reached {
 }
 
 /**
- * The twelve levels, a place to a row: its mark, then a tick for each level finished and its
- * number for each one that is not.
+ * The twenty-one levels, a place to a row: its mark, then a tick for each level finished and an
+ * empty square for each one that is not.
  */
 export function progressRows(cleared: number): string[] {
-  return MARKS.map((mark, p) => mark + Array.from({ length: PER_PLACE }, (_, i) => (p * PER_PLACE + i < cleared ? CLEARED : keycap(p * PER_PLACE + i + 1))).join(''));
+  return MARKS.map((mark, p) => mark + Array.from({ length: PER_PLACE }, (_, i) => (p * PER_PLACE + i < cleared ? CLEARED : AHEAD)).join(''));
 }
 
 /** The game's address with a dare in it. */

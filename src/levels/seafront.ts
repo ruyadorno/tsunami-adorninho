@@ -1,8 +1,10 @@
-import { crate, driver, level, low, pao, parasol, person, salvo, tall, thrown, trail, walker } from './kit';
+import { crate, driver, gull, level, low, pao, parasol, person, salvo, soft, tall, thrown, trail, walker } from './kit';
 
 /**
- * Levels 1 to 4: from the beach to the seafront, where the sand stops at the black and white
- * mosaic of the promenade and its kiosks. The day goes by from morning to sunset.
+ * Levels 1 to 7: from the beach to the seafront, where the sand stops at the black and white
+ * mosaic of the promenade and its kiosks. The day goes by from morning to sunset in the first
+ * four, which teach the moves. The last three are the hard ones, from dusk to the next dawn: the
+ * seaweed the tide left, the seagulls, the wind, and a wave that comes as fast as he runs.
  */
 
 /**
@@ -181,5 +183,220 @@ export const LEVEL_4 = level({
     tall('coqueiro', 214, 1676),
     low('table-yellow', 150, 1668),
     ...salvo(1720),
+  ],
+});
+
+/**
+ * Level 5, at dusk: the tide has left seaweed all over the beach. It trips nobody and slows
+ * whoever runs through it, so each bank of it is a jump, and the last ones are two jumps in a row.
+ */
+export const LEVEL_5 = level({
+  n: 5,
+  place: 'seafront',
+  hour: 'dusk',
+  finish: 1840,
+  wave: 59.5,
+  teaches: ['weed'],
+  surges: [{ at: 1130, long: 1.5 }],
+  ground: [['sand', 0], ['promenade', 1716]],
+  things: [
+    ...trail(120, 212, 120, 300, 5),
+    // The first of it lies in the middle of the way, with pão de queijo over it.
+    soft('sargaco', 120, 352),
+    ...pao([120, 340], [120, 364]),
+    person('banhista', 'sleep', 196, 424),
+    parasol('pink', 60, 444),
+    // A bank across the beach, and one narrow way through it.
+    soft('sargaco-big', 62, 524),
+    soft('sargaco', 180, 528),
+    ...trail(170, 566, 120, 626, 4),
+    person('turista', 'selfie', 44, 664),
+    crate(150, 724),
+    crate(174, 728),
+    walker('crab', 800, 40, 200, 34),
+    // From side to side: there is no way round this one.
+    soft('sargaco-big', 60, 872),
+    soft('sargaco-big', 180, 876),
+    person('menina', 'idle', 120, 936),
+    low('castle-big', 56, 1004),
+    low('lounger', 182, 1010),
+    ...trail(120, 980, 120, 1040, 4),
+    // The picolé is behind a bank: over the seaweed and onto the crate in one jump.
+    soft('sargaco', 196, 1080),
+    crate(196, 1110, 'freeze'),
+    walker('crab', 1186, 60, 200, 40),
+    person('surfista', 'sleep', 40, 1254),
+    // Two banks one after the other, with room for his feet between them and no more.
+    soft('sargaco-big', 62, 1330),
+    soft('sargaco-big', 180, 1334),
+    soft('sargaco-big', 60, 1376),
+    soft('sargaco-big', 178, 1372),
+    ...trail(120, 1304, 120, 1404, 5),
+    person('vovo', 'sleep', 198, 1450),
+    low('kite', 86, 1510),
+    crate(40, 1552),
+    crate(64, 1556),
+    soft('sargaco', 150, 1590),
+    walker('bola', 1636, 40, 200, 70),
+    person('pescador', 'idle', 206, 1668),
+    ...trail(120, 1660, 120, 1704, 3),
+    tall('kiosk-bar', 62, 1784),
+    low('table-yellow', 196, 1790),
+    ...salvo(1840),
+  ],
+});
+
+/**
+ * Level 6, at night: the seagulls are out after what the wave has washed up. They glide across
+ * at the height of a jump, so every jump waits for a gap in them, or finds a way round.
+ */
+export const LEVEL_6 = level({
+  n: 6,
+  place: 'seafront',
+  hour: 'night',
+  finish: 1900,
+  wave: 60,
+  teaches: ['gull', 'fast'],
+  surges: [
+    { at: 1050, long: 1.4 },
+    { at: 1590, long: 1.5 },
+  ],
+  ground: [['sand', 0], ['promenade', 1776]],
+  things: [
+    ...trail(120, 212, 120, 300, 5),
+    // One gull over open sand, to have a look at.
+    gull(336, 70, 60),
+    low('castle', 120, 404),
+    gull(404, -80, 40),
+    person('banhista', 'sleep', 40, 456),
+    // A row of castles from side to side but for a way round on the right, and two gulls over it.
+    low('castle-big', 40, 560),
+    low('castle', 76, 564),
+    low('castle-big', 112, 560),
+    low('castle', 148, 564),
+    low('castle-big', 184, 560),
+    gull(560, 76),
+    gull(560, 76, 190),
+    ...trail(120, 500, 214, 540, 4),
+    person('turista', 'selfie', 206, 622),
+    // A wall of crates under a gull: he has to come down on them while it is somewhere else.
+    crate(84, 724),
+    crate(108, 724),
+    crate(132, 724),
+    crate(156, 724),
+    gull(718, -92),
+    ...trail(120, 660, 120, 700, 3),
+    // The football game goes on. A spin never leaves the ground.
+    walker('bola', 812, 30, 210, 72),
+    walker('bola', 836, 210, 60, 58),
+    gull(824, 84, 120),
+    person('menina', 'idle', 90, 900),
+    person('surfista', 'idle', 150, 900),
+    parasol('aqua', 200, 962),
+    low('chair-green', 164, 978),
+    ...trail(60, 940, 60, 1020, 4),
+    thrown('colchao', 60, 1070),
+    thrown('parasol-orange', 170, 1110),
+    crate(120, 1160, 'freeze'),
+    gull(1154, 88, 80),
+    low('lounger', 44, 1236),
+    low('isopor', 88, 1240),
+    low('table-red', 196, 1240),
+    person('vovo', 'sleep', 200, 1304),
+    low('kite', 120, 1384),
+    gull(1384, -70),
+    gull(1384, -70, 130),
+    gull(1384, -70, 260),
+    ...trail(40, 1350, 40, 1420, 4),
+    // From side to side, and the gulls over it: the jump has to be timed.
+    low('lounger', 30, 1486),
+    low('table-yellow', 78, 1490),
+    low('lounger', 126, 1486),
+    low('table-red', 174, 1490),
+    low('chair-blue', 214, 1486),
+    gull(1488, 96),
+    gull(1488, 96, 200),
+    crate(60, 1556, 'push'),
+    thrown('colchao', 150, 1610),
+    person('pescador', 'idle', 190, 1660),
+    walker('crab', 1716, 40, 200, 44),
+    ...trail(120, 1700, 120, 1760, 4),
+    tall('kiosk-coco', 182, 1846),
+    tall('coqueiro', 22, 1856),
+    low('table-yellow', 84, 1850),
+    ...salvo(1900),
+  ],
+});
+
+/**
+ * Level 7, at dawn, the last of the seafront: the wind blows across the beach, one way and then
+ * the other, and takes a jump further than it takes a run. Kites, a buggy, the seaweed and the
+ * gulls again, and a heart for whoever lands on it against the wind.
+ */
+export const LEVEL_7 = level({
+  n: 7,
+  place: 'seafront',
+  hour: 'dawn',
+  finish: 2000,
+  wave: 60,
+  gap: 14,
+  teaches: ['wind'],
+  surges: [
+    { at: 940, long: 1.5 },
+    { at: 1520, long: 1.6 },
+  ],
+  winds: [
+    { from: 330, to: 580, push: 56 },
+    { from: 700, to: 920, push: -60 },
+    { from: 1090, to: 1320, push: 64 },
+    { from: 1470, to: 1720, push: -68 },
+  ],
+  ground: [['sand', 0], ['promenade', 1876]],
+  things: [
+    ...trail(120, 212, 120, 300, 5),
+    // The first gust, from the left: a kite string to hop, and somebody on the side it blows from.
+    low('kite', 150, 400),
+    person('menina', 'idle', 40, 470),
+    ...trail(120, 430, 60, 500, 4),
+    parasol('yellow', 180, 540),
+    crate(96, 630),
+    crate(120, 634),
+    crate(144, 630),
+    // From the right now.
+    person('banhista', 'sleep', 204, 740),
+    low('castle-big', 110, 790),
+    low('castle', 60, 796),
+    soft('sargaco-big', 70, 870),
+    soft('sargaco', 180, 874),
+    ...trail(150, 800, 150, 850, 3),
+    thrown('parasol-orange', 120, 960),
+    driver('buggy', 1016, 80),
+    crate(124, 1068, 'freeze'),
+    // Against the gust and onto the heart.
+    person('turista', 'selfie', 84, 1150),
+    crate(28, 1214, 'life'),
+    low('kite', 160, 1236),
+    low('lounger', 70, 1290),
+    gull(1292, 80),
+    gull(1292, 80, 180),
+    person('surfista', 'sleep', 200, 1320),
+    ...trail(120, 1360, 120, 1420, 4),
+    walker('crab', 1404, 40, 200, 40),
+    crate(110, 1446, 'push'),
+    // The last gust, with everything in it.
+    low('kite', 90, 1540),
+    thrown('colchao', 180, 1560),
+    person('vovo', 'sleep', 186, 1612),
+    soft('sargaco-big', 60, 1660),
+    soft('sargaco-big', 180, 1664),
+    gull(1700, -84, 90),
+    person('salvavidas', 'idle', 60, 1760),
+    person('pescador', 'idle', 196, 1810),
+    low('chair', 120, 1800),
+    ...trail(120, 1830, 120, 1866, 3),
+    tall('kiosk-coco', 60, 1944),
+    tall('coqueiro', 214, 1956),
+    low('table-yellow', 150, 1948),
+    ...salvo(2000),
   ],
 });

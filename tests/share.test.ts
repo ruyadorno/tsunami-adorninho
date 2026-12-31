@@ -7,16 +7,19 @@ const BASE = 'https://ruyadorno.com/tsunami-adorninho/';
 describe('sharing a game', () => {
   it('says where a game got to', () => {
     expect(reachedOf(0)).toBe('seafront');
-    expect(reachedOf(4)).toBe('street');
-    expect(reachedOf(11)).toBe('village');
-    expect(reachedOf(12)).toBe('lighthouse');
+    expect(reachedOf(6)).toBe('seafront');
+    expect(reachedOf(7)).toBe('street');
+    expect(reachedOf(14)).toBe('village');
+    expect(reachedOf(20)).toBe('village');
+    expect(reachedOf(21)).toBe('lighthouse');
   });
 
   it('writes a row for each place, with a tick for each level finished', () => {
     const rows = progressRows(5);
     expect(rows).toHaveLength(3);
     expect(rows.join('').split('✅')).toHaveLength(6);
-    expect(progressRows(12).join('').split('✅')).toHaveLength(13);
+    expect(rows.join('').split('⬜')).toHaveLength(17);
+    expect(progressRows(21).join('').split('✅')).toHaveLength(22);
   });
 
   it('carries a dare in the link, and reads it back', () => {
@@ -42,16 +45,16 @@ describe('a game to go on with', () => {
   const good = { level: 3, lives: 2, score: 4500, from: 1, people: 5, flawless: true };
 
   it('comes back from storage as it went in', () => {
-    expect(cleanSaved(JSON.parse(JSON.stringify(good)), 12)).toEqual(good);
+    expect(cleanSaved(JSON.parse(JSON.stringify(good)), 21)).toEqual(good);
   });
 
   it('is nothing when storage holds rubbish', () => {
-    for (const bad of [null, 'x', {}, { ...good, level: 13 }, { ...good, level: 0 }, { ...good, lives: 0 }, { ...good, score: -1 }, { ...good, score: 1.5 }]) {
-      expect(cleanSaved(bad, 12)).toBeUndefined();
+    for (const bad of [null, 'x', {}, { ...good, level: 22 }, { ...good, level: 0 }, { ...good, lives: 0 }, { ...good, score: -1 }, { ...good, score: 1.5 }]) {
+      expect(cleanSaved(bad, 21)).toBeUndefined();
     }
   });
 
   it('mends what it can', () => {
-    expect(cleanSaved({ level: 3, lives: 2, score: 10, from: 7 }, 12)).toEqual({ level: 3, lives: 2, score: 10, from: 3, people: 0, flawless: false });
+    expect(cleanSaved({ level: 3, lives: 2, score: 10, from: 7 }, 21)).toEqual({ level: 3, lives: 2, score: 10, from: 3, people: 0, flawless: false });
   });
 });

@@ -5,10 +5,14 @@ A remake of the 2007 Flash game, for the same three-button console as
 Phaser 4, TypeScript and Vite. Adorninho runs down the beach toward you with the wave behind him,
 wakes the people who have not noticed it, and leads them in a line to high ground.
 
-Twelve short levels, each a run from the water to a SALVO deck: four end at the seafront, four in
-the street market and four in the fishing village, the last at the lighthouse at night. Around
-them are a board of levels, the story, tips the game plays for you, an album of twenty stickers,
-the best runs with three letters, and postcards to share.
+Twenty-one short levels, each a run from the water to a SALVO deck: seven end at the seafront,
+seven in the street market and seven in the fishing village, the last at the lighthouse at night.
+The first four of each place teach the moves and what the place has. The last three ask for them
+all at once and add their own trouble: seaweed and mud that slow whoever runs through them,
+seagulls and bunting at the height of a jump, gusts of wind, and a wave as fast as he is, so that
+only a crate wins any ground. Around them are a board of levels, the story, tips the game plays
+for you, an album of twenty stickers that are not given for doing a thing once, the best runs
+with three letters, and postcards to share.
 
 <p align="center">
   <img src="docs/design/direction-a-beach.png" alt="Adorninho runs toward the viewer with a line of people behind him and the wave behind them" width="360">
@@ -33,7 +37,7 @@ In the address, `?level=4` goes straight into a level, `?bot` lets the test bot 
 hands the game to the console as `window.game` (and then `?title` shows the menu, `?tip=2` a page
 of tips and `?scene=Story&tale=ending` a scene), and `?lang=pt` or `?lang=fr` picks a language.
 
-- `src/game/` is the game with no picture in it: `run.ts` holds the rules of a run (his moves, the wave and its surges, the line, what things do, what it all pays), `level.ts` what a level is made of, `pose.ts` which picture shows what he is doing, `bot.ts` a player that follows a written way through a level, and `stickers.ts`, `leaderboard.ts`, `initials.ts`, `share.ts` and `saved.ts` the album, the best runs, a shared game and the game to go on with.
+- `src/game/` is the game with no picture in it: `run.ts` holds the rules of a run (his moves, the wave and its surges, the line, soft ground, what flies, the wind, what things do, what it all pays), `level.ts` what a level is made of, `pose.ts` which picture shows what he is doing, `bot.ts` a player that follows a written way through a level, and `stickers.ts`, `leaderboard.ts`, `initials.ts`, `share.ts` and `saved.ts` the album, the best runs, a shared game and the game to go on with. `moved.ts` says which number each of the twelve levels the game once had has now, for what a browser kept from then.
 - `src/levels/` holds the levels as data, written with `kit.ts`: `seafront.ts`, `street.ts` and `village.ts` have four each, `tips.ts` the small ones the tips are played on, and `ways.ts` a way through each level that the tests play.
 - `src/scenes/` and `src/views/` draw it with Phaser: the title and its menu, the board, the level with its start card and its count, the story, the initials, the best runs and the album.
 - `src/ui/`, `src/input/`, `src/audio/` and `index.html` are the console: the frame, the displays, the three buttons, the pause menu, the share sheet and its postcards, and the synthesized sound, as in Escape. The tunes are this game's own (`src/audio/songs/tsunami.ts`): a frevo, a samba, a baião, a coco and a maracatu.
@@ -51,7 +55,10 @@ FUGA=../fuga-de-adorninho python3 tools/art/build_game.py ground   # the ground 
 python3 tools/art/maps.py              # each level whole, as a picture, into tools/art/out/maps
 ```
 
-A level that the solver cannot finish says how far it got and what stopped it.
+A level that the solver cannot finish says how far it got and what stopped it. It takes half a
+minute a level, and `SEE=120` before the command prints what it is keeping every two seconds of
+the run, which is how to find the crate or the person that nobody reaches. In a level whose wave
+is as fast as he is, the way has to open the crates: put the first one early, before a surge.
 
 ## The art study
 
@@ -74,7 +81,7 @@ python3 tools/art/icons.py                         # the page's icons, from his 
 - `tools/art/mock_tsunami.py` paints the sand, the wave, the crates, the avenue and the title. The beach's furniture and the traffic in the mocks are the Escape game's sprites, read from a checkout of it (`FUGA`), as stand-ins.
 - `tools/art/farol.py` paints the lighthouse as tall as it is asked to be: the tower at the end of the last level, which fills most of the view, and the ones in the ending. It gives the tower and, apart, what shines in it, which the night leaves alone.
 - `tools/art/ending.py` paints the four pictures of the ending (`build_game.py ending`), a picture a line as in the Escape game: the lighthouse in the night, everybody at its window with the sea and the full moon in front of them, the air beds coming in, the morning after. The people at the window are the model from behind, drawn larger.
-- `tools/art/mock_levels.py` paints what the design settled on after the first round: six moves on three buttons, twelve short levels that all start on the beach and end at the seafront, the street market or the village, and the flood that leaves tall things standing.
+- `tools/art/mock_levels.py` paints what the design settled on after the first round: six moves on three buttons, twelve short levels (the game has twenty-one now) that all start on the beach and end at the seafront, the street market or the village, and the flood that leaves tall things standing.
 - The pixel fonts come from `node_modules/@fontsource`, as in Escape.
 
 `docs/design/` keeps the pictures that came out.

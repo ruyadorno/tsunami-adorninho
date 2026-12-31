@@ -244,6 +244,102 @@ def red_crate():
     return im
 
 
+def clump(w, h, seed, tones, specks, rim):
+    """Something soft that lies on the ground: a blob with a ragged edge, mottled in `tones` from dark to light, with a few `specks` on it."""
+    r = np.random.RandomState(seed)
+    im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    edge = noise(w, h, 5, seed) * 0.5 + noise(w, h, 3, seed + 1) * 0.3
+    body = noise(w, h, 4, seed + 2)
+    for y in range(h):
+        for x in range(w):
+            dx, dy = (x - (w - 1) / 2) / (w / 2), (y - (h - 1) / 2) / (h / 2)
+            d = dx * dx + dy * dy + (edge[y, x] - 0.4) * 0.7
+            if d > 1:
+                continue
+            v = body[y, x] + BAYER4[y % 4][x % 4] * 0.25 - dy * 0.18
+            k = 0 if d > 0.82 else min(len(tones) - 1, 1 + int(v * (len(tones) - 1)))
+            im.putpixel((x, y), C(rim if d > 0.82 else tones[k]))
+    for _ in range(w * h // 46):
+        x, y = r.randint(2, w - 2), r.randint(2, h - 2)
+        if im.getpixel((x, y))[3] and im.getpixel((x, y)) != C(rim):
+            im.putpixel((x, y), C(specks[r.randint(len(specks))]))
+    return im
+
+
+def seaweed(w, h, seed):
+    """Sargaço: what the tide leaves in a long wet heap."""
+    im = clump(w, h, seed, ['#2f4a22', '#3f6428', '#55803a', '#6c9a44'], ['#c8b44a', '#8fb85a', '#243a1a'], '#22361c')
+    d = ImageDraw.Draw(im)
+    r = np.random.RandomState(seed + 9)
+    for _ in range(w // 7):               # strands that stick out of it
+        x, y = r.randint(3, w - 4), r.randint(2, h - 3)
+        if im.getpixel((x, y))[3]:
+            d.line([x, y, x + r.randint(-3, 4), y - r.randint(1, 3)], fill=C('#8fb85a'))
+    return im
+
+
+def mud(w, h, seed):
+    """A puddle of mud: wet, with the sky in it here and there."""
+    im = clump(w, h, seed, ['#5a3c22', '#6e4c2c', '#84603a', '#9a7448'], ['#b89468', '#4a301c'], '#402a18')
+    d = ImageDraw.Draw(im)
+    for k in range(max(2, w // 16)):       # the shine on it
+        x = 6 + k * (w - 12) // max(2, w // 16)
+        y = h // 2 - 2 + (k % 2) * 3
+        if im.getpixel((x, y))[3]:
+            d.line([x, y, x + 5, y], fill=C('#bcd8e4'))
+            d.line([x + 1, y + 1, x + 4, y + 1], fill=C('#8fb4c8'))
+            d.point([(x + 7, y)], fill=C('#bcd8e4'))
+    return im
+
+
+def gull_frame(k):
+    """A seagull gliding to the right, seen from above: four pictures of one beat of its long wings."""
+    im, d = blank(27, 27)
+    y = 13
+    reach, grey = ((7, '#c6ced8'), (12, '#b4bcc8'), (8, '#98a2b0'), (12, '#b4bcc8'))[k]
+    for side in (-1, 1):                   # a wing to either side: narrow, swept back, black at the tip
+        d.polygon([(11, y), (17, y), (10, y + side * reach), (7, y + side * reach)], fill=C(grey), outline=INK)
+        d.polygon([(10, y + side * reach), (7, y + side * reach), (8, y + side * (reach - 2)), (10, y + side * (reach - 2))], fill=C('#2a2634'), outline=INK)
+    d.ellipse([6, y - 3, 20, y + 3], fill=C('#ffffff'), outline=INK)      # body
+    d.polygon([(6, y - 1), (2, y - 2), (2, y + 2), (6, y + 1)], fill=C('#ffffff'), outline=INK)   # tail
+    d.ellipse([18, y - 3, 24, y + 2], fill=C('#ffffff'), outline=INK)     # head
+    d.polygon([(24, y - 1), (26, y), (24, y + 1)], fill=C('#f0a020'))
+    d.point([(22, y - 1)], fill=INK)
+    return im
+
+
+def bunting(w=120):
+    """Bandeirinhas: a string of little flags hung across the fair, as at a festa junina."""
+    im, d = blank(w, 13)
+    cols = ['#e2386a', '#ffd83c', '#34b860', '#3a78e0', '#f08a1c']
+    sag = lambda x: 1 + int(round(3 * math.sin(math.pi * x / (w - 1))))
+    for x in range(w):
+        im.putpixel((x, sag(x)), INK)
+    for k, x in enumerate(range(3, w - 8, 9)):
+        y = sag(x + 3)
+        d.polygon([(x, y + 1), (x + 6, y + 1), (x + 3, y + 8)], fill=C(cols[k % len(cols)]), outline=INK)
+        d.point([(x + 2, y + 3)], fill=C('#ffffff'))
+    return im
+
+
+def wind(w=96, h=64):
+    """A tile of wind: streaks of spray blown level across the view, each with a thin shadow under
+    it so that it shows on pale sand as well as on tarmac at night."""
+    im, d = blank(w, h)
+    r = np.random.RandomState(11)
+    for k in range(11):
+        x, y, n = r.randint(w), (k * 6 + r.randint(3)) % h, r.randint(14, 34)
+        for j in range(n):
+            ends = j < 3 or j >= n - 4
+            im.putpixel(((x + j) % w, y), (255, 255, 255, 120 if ends else 235))
+            if not ends:
+                im.putpixel(((x + j) % w, (y + 1) % h), (96, 78, 96, 70))
+        # A lighter second streak that trails the first.
+        for j in range(n // 3):
+            im.putpixel(((x - 6 + j) % w, (y + 3) % h), (255, 255, 255, 130))
+    return im
+
+
 def rain(w=64, h=64):
     """A tile of rain, falling a little aslant."""
     im, d = blank(w, h)
@@ -295,6 +391,13 @@ def things():
     for paint in td_anims.RIDERS:
         for k in range(td_anims.RIDE_FRAMES):
             got['bike-%s-%d' % (paint, k)] = bike(paint, k)
+    got['sargaco'] = seaweed(62, 17, 3)
+    got['sargaco-big'] = seaweed(102, 21, 5)
+    got['lama'] = mud(54, 17, 4)
+    got['lama-big'] = mud(90, 21, 8)
+    for k in range(4):
+        got['gull-%d' % k] = gull_frame(k)
+    got['bandeirinhas'] = bunting()
     got['chicken-0'] = chicken(0)
     got['chicken-1'] = chicken(1)
     got['gush-0'] = gush(0)
@@ -533,17 +636,21 @@ def market(g, y0, y1):
 
 GROUND = {'promenade': promenade, 'cyclelane': cycle_lane, 'road': road, 'market': market, 'pier': pier, 'cobble': cobble, 'stairs': stairs, 'grass': grass, 'deck': deck}
 TOWELS = ['#e8409a', '#3a78e0', '#34b860', '#f08a1c']
+# The sand, the shells and the towels of a level are drawn from its number. The levels that had
+# another number when the game had twelve keep the look they had then.
+LOOK = {8: 5, 9: 6, 10: 7, 11: 8, 15: 9, 16: 10, 17: 11, 21: 12}
 
 
 def ground_of(level):
     """The ground of a level, from its data: what is underfoot, the houses of its alleys, a towel under whoever sleeps, and SALVO on the deck."""
     L = level['length']
-    g = sand(3 + level['n'], V, L)
+    look = LOOK.get(level['n'], level['n'])
+    g = sand(3 + look, V, L)
     first = min(s['from'] for s in level['ground'] if s['ground'] != 'sand')
-    shells(g, 5 + level['n'], 30, (0, 110, V, first - 20))
+    shells(g, 5 + look, 30, (0, 110, V, first - 20))
     for k, t in enumerate(level['things']):
         if t['kind'] == 'person' and t.get('doing') == 'sleep':
-            towel(g, t['x'] - 15, t['y'] - 9, TOWELS[(k + level['n']) % len(TOWELS)])
+            towel(g, t['x'] - 15, t['y'] - 9, TOWELS[(k + look) % len(TOWELS)])
     footprints(g, [(120, 110), (120, 150)])
     gardens = [a for a in level.get('alleys', []) if a.get('garden')]
     for s in level['ground']:
@@ -560,7 +667,7 @@ def ground_of(level):
         label(im, 78 + i * 20, level['finish'] + 16, ch, '#fff6d2', 'arcade')
     if level.get('rain'):
         im = tinted(im, 'rain')
-    if level['hour'] in ('afternoon', 'sunset', 'night'):
+    if level['hour'] in ('afternoon', 'sunset', 'dusk', 'night', 'dawn'):
         im = tinted(im, level['hour'])
     return im.convert('RGB')
 
@@ -628,7 +735,6 @@ def stickers():
         ('journey', '#ebe6d8', [(t['barraca-acai'].crop((8, 0, 52, 46)), -3, 0)]),
         ('journey', '#a89c92', [(roof, 4, 6)]),
         ('journey', '#1c2468', [(far, 2, 6)]),
-        ('skill', '#fdefbf', [(head('banhista-cheer-1'), -2, 8), (head('menina-cheer-2'), 12, 8), (head('celebrate-2'), 5, 3)]),
         ('skill', '#f9e4ab', [(body('run-4'), 1, 0), (wave_bit.crop((0, 30, 38, 44)), 0, 0)]),
         ('skill', '#c8e6a8', [(body('celebrate-2'), 1, 2)]),
         ('skill', '#7ad0f0', [(body('flip-3', (14, 4, 58, 48)).resize((36, 36), Image.NEAREST), 1, 1)]),
@@ -639,6 +745,7 @@ def stickers():
         ('collection', '#fdefbf', [(hib, 3, 15), (hib, 19, 15), (hib, 11, 4)]),
         ('collection', '#6cbc58', [(hib, 2, 2), (hib, 20, 2), (hib, 11, 11), (hib, 2, 20), (hib, 20, 20)]),
         ('collection', '#f4d898', [(pao.resize((pao.width * 2, pao.height * 2), Image.NEAREST), 19 - pao.width, 19 - pao.height)]),
+        ('collection', '#7ad0f0', [(head('banhista-cheer-1'), -2, 8), (head('menina-cheer-2'), 12, 8), (head('vovo-cheer-1'), 5, 12), (head('celebrate-2'), 5, 2)]),
         ('secret', '#fdefbf', [(dog, (STICKER - dog.width) // 2, (STICKER - dog.height) // 2 + 1)]),
         ('secret', '#f0c810', [(body('salvavidas-idle'), 1, 2)]),
         ('secret', '#34b860', [(atlas('objects')['flag-pair'].crop((0, 0, 25, 30)), 8, 4), (life, 19 - life.width // 2, 22)]),
@@ -682,6 +789,7 @@ if __name__ == '__main__':
             for level in json.load(f):
                 save(ground_of(level), 'scenery', 'level-%d.png' % level['n'])
         save(rain(), 'scenery', 'rain.png')
+        save(wind(), 'scenery', 'wind.png')
         save(beam(), 'scenery', 'beam.png')
         tower, lights = farol.farol()
         save(tower, 'scenery', 'farol.png')

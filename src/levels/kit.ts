@@ -1,4 +1,4 @@
-import { type Alley, type Hour, type Lesson, type Level, type Place, type Stretch, type Surge, type Thing, type Who, flowersOf } from '../game/level';
+import { type Alley, type Hour, type Lesson, type Level, type Place, type Stretch, type Surge, type Thing, type Who, type Wind, flowersOf } from '../game/level';
 
 /**
  * What levels are written with: one short word for each thing, with its size looked up here, so
@@ -66,7 +66,19 @@ const SIZE: Readonly<Record<string, readonly [rx: number, ry: number, h: number]
   'parasol-orange': [15, 6, 13],
   colchao: [17, 5, 5],
   pedalinho: [20, 7, 12],
+  // soft ground, which slows whoever runs through it
+  sargaco: [30, 7, 0],
+  'sargaco-big': [50, 9, 0],
+  lama: [26, 7, 0],
+  'lama-big': [44, 9, 0],
+  // what is up in the air
+  gull: [10, 5, 0],
+  bandeirinhas: [60, 3, 0],
 };
+
+/** How high what is up in the air is: a hop gets there, and a tap of one only just. */
+const FLY = 11;
+const GULL_FRAMES = 4;
 
 const size = (sprite: string): readonly [number, number, number] => {
   const s = SIZE[sprite];
@@ -87,6 +99,18 @@ export function trail(x0: number, y0: number, x1: number, y1: number, n: number)
 export function low(sprite: string, x: number, y: number): Thing {
   const [rx, ry, h] = size(sprite);
   return { kind: 'low', sprite, x, y, rx, ry, h };
+}
+
+/** Seaweed or mud: it slows whoever runs through it, and a jump goes over it. */
+export function soft(sprite: string, x: number, y: number): Thing {
+  const [rx, ry] = size(sprite);
+  return { kind: 'soft', sprite, x, y, rx, ry };
+}
+
+/** Something hung across the way at the height of a jump: bunting. Under it is the way through. */
+export function hung(sprite: string, x: number, y: number): Thing {
+  const [rx, ry, h] = size(sprite);
+  return { kind: 'low', sprite, x, y, rx, ry, h, fly: FLY };
 }
 
 export function tall(sprite: string, x: number, y: number): Thing {
@@ -127,6 +151,17 @@ export function driver(sprite: string, y: number, speed: number, ahead = 0, look
   return { kind: 'mover', sprite: shown, x: from + Math.sign(speed) * ahead, y, from, to, speed: Math.abs(speed), rx, ry, h, loop: true, frames: bike ? BIKE_FRAMES : 1 };
 }
 
+/**
+ * A seagull that glides across at the height of a jump and comes round again: to the right with a
+ * speed above zero. `ahead` is how far along its lap it starts, for a flock that keeps apart.
+ */
+export function gull(y: number, speed: number, ahead = 0): Thing {
+  const [rx, ry, h] = size('gull');
+  const from = speed > 0 ? -rx - 10 : 250 + rx;
+  const to = speed > 0 ? 250 + rx : -rx - 10;
+  return { kind: 'mover', sprite: 'gull', x: from + Math.sign(speed) * ahead, y, from, to, speed: Math.abs(speed), rx, ry, h, loop: true, frames: GULL_FRAMES, fly: FLY };
+}
+
 /** Something the wave throws down the level once he passes `at`. */
 export function thrown(sprite: string, x: number, at: number, speed = 128): Thing {
   const [rx, ry, h] = size(sprite);
@@ -152,6 +187,7 @@ interface Written {
   rain?: boolean;
   surges?: readonly Surge[];
   alleys?: readonly Alley[];
+  winds?: readonly Wind[];
 }
 
 /** A level from what was written: the ground as where each kind begins, and the deck added at the end. */
@@ -177,5 +213,6 @@ export function level(w: Written): Level {
     ...(w.rain ? { rain: true } : {}),
     ...(w.surges ? { surges: w.surges } : {}),
     ...(w.alleys ? { alleys: w.alleys } : {}),
+    ...(w.winds ? { winds: w.winds } : {}),
   };
 }

@@ -23,6 +23,7 @@ export class BootScene extends Phaser.Scene {
     this.load.spritesheet(WASH_SHEET.key, 'sprites/wash.png', { frameWidth: WASH_SHEET.w, frameHeight: WASH_SHEET.h, spacing: WASH_SHEET.gap });
     this.load.image('sea', 'scenery/sea.png');
     this.load.image('rain', 'scenery/rain.png');
+    this.load.image('wind', 'scenery/wind.png');
     this.load.image('beam', 'scenery/beam.png');
     this.load.image('farol', 'scenery/farol.png');
     this.load.image('farol-lights', 'scenery/farol-lights.png');

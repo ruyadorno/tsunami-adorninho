@@ -1,10 +1,11 @@
 import { type ScoreEntry, cleanBoard } from './game/leaderboard';
+import { LEVEL_COUNT, movedByLevel, movedGame, movedReached } from './game/moved';
 import { type SavedGame, cleanSaved } from './game/saved';
 import type { Dare } from './game/share';
 import { type Album, type StickerId, cleanAlbum, paste } from './game/stickers';
 
 /** How many levels there are: a game kept from before is checked against it. */
-const LEVELS = 12;
+const LEVELS = LEVEL_COUNT;
 
 /**
  * What the game remembers between visits, in the browser's localStorage.
@@ -28,6 +29,27 @@ function write(key: string, value: unknown): void {
     // nothing to do: the game goes on without saving
   }
 }
+
+/**
+ * What was kept when the game had twelve levels is moved, once, to the numbers its levels have
+ * now (src/game/moved.ts). The album of then is left where it was and a new one begun: its
+ * stickers were given for much less than they ask now.
+ */
+function moveOnce(): void {
+  if (read('levels') === LEVEL_COUNT) return;
+  const had = ['flowers', 'best', 'reached', 'game'].some((key) => read(key) !== undefined);
+  if (had) {
+    write('flowers', movedByLevel(read('flowers')));
+    write('best', movedByLevel(read('best')));
+    write('reached', movedReached(read('reached')));
+    write('game', movedGame(read('game')));
+  }
+  write('levels', LEVEL_COUNT);
+}
+moveOnce();
+
+/** Where the album is kept. The one of the game of twelve levels was under `album`. */
+const ALBUM = 'stickers';
 
 export const storage = {
   /** The language chosen in the menu, if one was: until then the browser's own decides (src/strings.ts). */
@@ -78,13 +100,28 @@ export const storage = {
     if (typeof v !== 'number' || now > v) write('reached', now);
   },
 
-  album: (): Album => cleanAlbum(read('album')),
+  album: (): Album => cleanAlbum(read(ALBUM)),
   /** Pastes stickers into the album. Returns the ones that are new, which is what there is to celebrate. */
   pasteStickers: (ids: readonly StickerId[], day: string): StickerId[] => {
     if (ids.length === 0) return [];
-    const { album, fresh } = paste(cleanAlbum(read('album')), ids, day);
-    if (fresh.length > 0) write('album', album);
+    const { album, fresh } = paste(cleanAlbum(read(ALBUM)), ids, day);
+    if (fresh.length > 0) write(ALBUM, album);
     return fresh;
+  },
+
+  /** What every game so far has added up to: the pão de queijo taken and the people brought to a deck. */
+  totals: (): { pao: number; people: number } => {
+    const v = read('totals');
+    const t = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {};
+    const count = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+    return { pao: count(t.pao), people: count(t.people) };
+  },
+  /** Adds a finished level to them, and returns what they come to. */
+  addTotals: (pao: number, people: number): { pao: number; people: number } => {
+    const had = storage.totals();
+    const now = { pao: had.pao + pao, people: had.people + people };
+    write('totals', now);
+    return now;
   },
 
   sound: (): boolean => read('sound') !== false,

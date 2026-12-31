@@ -1,10 +1,12 @@
 import type { Thing } from '../game/level';
-import { board, crate, driver, level, low, parasol, person, prop, tall, thrown, trail, walker } from './kit';
+import { board, crate, driver, gull, hung, level, low, parasol, person, prop, soft, tall, thrown, trail, walker } from './kit';
 
 /**
- * Levels 5 to 8: across the beach, over the promenade, the red cycle lane and the two lanes of
+ * Levels 8 to 14: across the beach, over the promenade, the red cycle lane and the two lanes of
  * the avenue, and into the street market on the far side, where the SALVO deck is the kerb of the
- * square. The street is the same in all four; the hour, the weather and the traffic are not.
+ * square. The street is the same in all seven; the hour, the weather and the traffic are not.
+ * The last three are the hard ones: the rush hour under the fair's bunting, a storm in the night,
+ * and two coaches at dawn.
  */
 
 /** Where the kinds of ground begin, for a street that starts at `s`. */
@@ -20,9 +22,9 @@ const lanes = (s: number): { bikes: [number, number]; near: number; far: number 
 /** What ends a street market level: the sign of the fair and a tall stall on the kerb. */
 const fair = (finish: number): Thing[] => [prop('flag', 24, finish + 50, { tall: true }), prop('feira-sign', 200, finish + 62, { tall: true })];
 
-/** Level 5, in the morning: the long leap, and the street for the first time. */
-export const LEVEL_5 = level({
-  n: 5,
+/** Level 8, in the morning: the long leap, and the street for the first time. */
+export const LEVEL_8 = level({
+  n: 8,
   place: 'street',
   hour: 'morning',
   finish: 1760,
@@ -69,9 +71,9 @@ export const LEVEL_5 = level({
   ],
 });
 
-/** Level 6, at midday: the stalls as a slalom, oranges rolling out of a tipped crate, the picolé vendor. */
-export const LEVEL_6 = level({
-  n: 6,
+/** Level 9, at midday: the stalls as a slalom, oranges rolling out of a tipped crate, the picolé vendor. */
+export const LEVEL_9 = level({
+  n: 9,
   place: 'street',
   hour: 'midday',
   finish: 1840,
@@ -123,9 +125,9 @@ export const LEVEL_6 = level({
   ],
 });
 
-/** Level 7, in the afternoon rain: the ground is wet, turns go wide, and there is a surfboard. */
-export const LEVEL_7 = level({
-  n: 7,
+/** Level 10, in the afternoon rain: the ground is wet, turns go wide, and there is a surfboard. */
+export const LEVEL_10 = level({
+  n: 10,
   place: 'street',
   hour: 'afternoon',
   rain: true,
@@ -176,11 +178,11 @@ export const LEVEL_7 = level({
 });
 
 /**
- * Level 8, at sunset, the set piece of the street: the wave throws parasols and a pedal boat
+ * Level 11, at sunset, the set piece of the street: the wave throws parasols and a pedal boat
  * ahead of itself, and a coach takes up both lanes.
  */
-export const LEVEL_8 = level({
-  n: 8,
+export const LEVEL_11 = level({
+  n: 11,
   place: 'street',
   hour: 'sunset',
   finish: 2040,
@@ -230,5 +232,258 @@ export const LEVEL_8 = level({
     low('cone', 160, 1930),
     ...trail(120, 1950, 120, 2010, 3),
     ...fair(2040),
+  ],
+});
+
+/**
+ * Level 12, at dusk: the rush hour, two of everything in every lane, and the fair hung with
+ * bunting at the height of a jump. Under the flags the way is round things, and between them
+ * the puddles of mud are jumps.
+ */
+export const LEVEL_12 = level({
+  n: 12,
+  place: 'street',
+  hour: 'dusk',
+  finish: 2080,
+  wave: 60,
+  teaches: ['flags', 'mud'],
+  surges: [{ at: 900, long: 1.5 }],
+  ground: street(1240),
+  things: [
+    ...trail(120, 212, 150, 290, 4),
+    soft('sargaco', 70, 352),
+    person('banhista', 'sleep', 200, 384),
+    low('castle-big', 120, 456),
+    low('castle', 160, 460),
+    gull(456, 80),
+    parasol('orange', 50, 504),
+    person('surfista', 'idle', 40, 566),
+    crate(160, 634),
+    crate(184, 638),
+    walker('bola', 712, 40, 200, 70),
+    soft('sargaco-big', 62, 792),
+    soft('sargaco-big', 180, 796),
+    ...trail(120, 760, 120, 836, 4),
+    person('menina', 'selfie', 206, 866),
+    low('lounger', 60, 936),
+    low('table-red', 150, 940),
+    crate(206, 1004, 'freeze'),
+    walker('crab', 1064, 40, 200, 40),
+    walker('crab', 1084, 200, 40, 34),
+    person('turista', 'selfie', 44, 1134),
+    ...trail(100, 1154, 120, 1224, 4),
+    tall('coqueiro', 26, 1256),
+    tall('coqueiro', 214, 1260),
+    // The rush hour.
+    driver('bike', lanes(1240).bikes[0], 100),
+    driver('bike', lanes(1240).bikes[0], 100, 150),
+    driver('bike', lanes(1240).bikes[1], -92, 60),
+    driver('bike', lanes(1240).bikes[1], -92, 230),
+    driver('hatch', lanes(1240).near, 116, 0, 'hatch-red'),
+    driver('fusca', lanes(1240).near, 116, 200, 'fusca-blue'),
+    driver('kombi', lanes(1240).far, -104, 40, 'kombi-green'),
+    driver('kombi', lanes(1240).far, -104, 240, 'kombi-red'),
+    // The fair, under its flags. A jump under them is a stumble, so what stands there is gone round.
+    tall('barraca-acai', 44, 1476),
+    hung('bandeirinhas', 60, 1520),
+    hung('bandeirinhas', 180, 1520),
+    low('crates-1', 124, 1520),
+    low('cone', 152, 1522),
+    low('cone', 178, 1522),
+    ...trail(96, 1500, 96, 1540, 3),
+    soft('lama', 92, 1560),
+    soft('lama', 206, 1556),
+    person('vendedor', 'idle', 160, 1606),
+    tall('barraca-milho', 190, 1660),
+    // The crate of oranges has tipped over, right where the way is narrow.
+    walker('orange', 1690, 20, 150, 64, 1),
+    walker('orange', 1698, 30, 156, 80, 1),
+    walker('orange', 1706, 24, 150, 54, 1),
+    low('crates-1', 20, 1680),
+    person('pescador', 'idle', 60, 1750),
+    hung('bandeirinhas', 60, 1800),
+    hung('bandeirinhas', 180, 1800),
+    low('cone', 60, 1802),
+    low('cone', 98, 1802),
+    low('crates-1', 136, 1800),
+    soft('lama', 196, 1838),
+    crate(100, 1846, 'push'),
+    person('vovo', 'idle', 60, 1890),
+    tall('banca', 176, 1920),
+    hung('bandeirinhas', 60, 1980),
+    hung('bandeirinhas', 180, 1980),
+    walker('orange', 1978, 30, 210, 70, 1),
+    walker('orange', 1986, 210, 40, 58, 1),
+    person('menina', 'idle', 196, 2020),
+    ...trail(120, 2010, 120, 2056, 3),
+    ...fair(2080),
+  ],
+});
+
+/**
+ * Level 13, in a stormy night: rain on the ground and gusts across it. The lifeguard is
+ * refereeing a game of beach volleyball, and one whistle of his gets all four players up. A
+ * surfboard waits at the far edge of the sand for whoever can get across to it.
+ */
+export const LEVEL_13 = level({
+  n: 13,
+  place: 'street',
+  hour: 'night',
+  rain: true,
+  finish: 2140,
+  wave: 60,
+  teaches: ['wind', 'wet'],
+  surges: [
+    { at: 880, long: 1.5 },
+    { at: 1760, long: 1.5 },
+  ],
+  winds: [
+    { from: 380, to: 590, push: 56 },
+    { from: 940, to: 1150, push: -60 },
+    { from: 1700, to: 1900, push: 60 },
+  ],
+  ground: street(1300),
+  things: [
+    ...trail(120, 212, 120, 300, 5),
+    low('kite', 150, 420),
+    parasol('aqua', 60, 500),
+    low('chair', 96, 516),
+    crate(170, 560),
+    crate(194, 564),
+    // The volleyball game: the referee in the middle, two players a side.
+    person('banhista', 'idle', 44, 650),
+    person('surfista', 'idle', 196, 656),
+    person('salvavidas', 'idle', 120, 716),
+    person('menina', 'idle', 48, 776),
+    person('turista', 'idle', 192, 782),
+    walker('frescobol', 716, 60, 180, 90, 1),
+    ...trail(120, 740, 120, 800, 4),
+    crate(120, 850, 'freeze'),
+    thrown('colchao', 60, 900),
+    thrown('parasol-orange', 180, 930),
+    soft('sargaco-big', 62, 1010),
+    soft('sargaco-big', 180, 1014),
+    low('lounger', 60, 1080),
+    low('isopor', 104, 1084),
+    person('vovo', 'sleep', 200, 1130),
+    walker('crab', 1180, 60, 200, 36),
+    // The surfboard, at the far side: it carries him and everybody over the avenue.
+    board(36, 1236),
+    ...trail(160, 1200, 60, 1236, 4),
+    tall('coqueiro', 26, 1316),
+    tall('coqueiro', 212, 1320),
+    driver('bike', lanes(1300).bikes[0], 92),
+    driver('bike', lanes(1300).bikes[1], -88, 90),
+    driver('bike', lanes(1300).bikes[1], -88, 250),
+    driver('fusca', lanes(1300).near, 108, 0, 'fusca-yellow'),
+    driver('hatch', lanes(1300).near, 108, 200, 'hatch-white'),
+    driver('pickup', lanes(1300).far, -100, 60, 'pickup-red'),
+    tall('barraca-tapioca', 56, 1560),
+    person('vendedor', 'idle', 180, 1590),
+    soft('lama', 110, 1650),
+    soft('lama', 200, 1654),
+    // The gust blows toward the stalls.
+    tall('barraca-acai', 196, 1740),
+    low('crates-1', 60, 1760),
+    thrown('colchao', 120, 1790),
+    crate(60, 1840, 'push'),
+    tall('barraca-milho', 190, 1890),
+    person('pescador', 'idle', 50, 1930),
+    hung('bandeirinhas', 60, 1990),
+    hung('bandeirinhas', 180, 1990),
+    low('cone', 130, 1992),
+    low('cone', 160, 1992),
+    low('vendor-table', 200, 2060),
+    ...trail(90, 2040, 90, 2110, 4),
+    ...fair(2140),
+  ],
+});
+
+/**
+ * Level 14, at dawn, the last of the street: a wave as fast as he is from the start, the gulls
+ * down at the fair after the fish, and a coach in each lane of the avenue, one each way. A heart
+ * lies just past the flags, for a jump that starts as soon as they are behind him.
+ */
+export const LEVEL_14 = level({
+  n: 14,
+  place: 'street',
+  hour: 'dawn',
+  finish: 2260,
+  wave: 60.5,
+  gap: 15,
+  teaches: ['fast', 'gull'],
+  surges: [
+    { at: 700, long: 1.5 },
+    { at: 1680, long: 1.6 },
+  ],
+  winds: [{ from: 470, to: 690, push: -60 }],
+  ground: street(1360),
+  things: [
+    ...trail(120, 212, 120, 290, 4),
+    low('kite', 120, 344),
+    gull(344, 84),
+    gull(344, 84, 180),
+    person('menina', 'idle', 40, 424),
+    crate(84, 566),
+    crate(108, 566, 'freeze'),
+    crate(132, 566),
+    crate(156, 566),
+    person('banhista', 'sleep', 200, 640),
+    thrown('colchao', 70, 724),
+    thrown('parasol-orange', 170, 764),
+    // Seaweed from side to side, and a gull over it.
+    soft('sargaco-big', 62, 836),
+    soft('sargaco-big', 180, 840),
+    gull(838, -90),
+    crate(64, 906, 'freeze'),
+    person('surfista', 'idle', 198, 966),
+    person('salvavidas', 'idle', 120, 1046),
+    person('vovo', 'sleep', 42, 1110),
+    person('turista', 'selfie', 204, 1126),
+    low('lounger', 120, 1180),
+    low('castle-big', 60, 1186),
+    driver('buggy', 1250, 84),
+    ...trail(120, 1290, 120, 1340, 3),
+    tall('coqueiro', 24, 1376),
+    tall('coqueiro', 214, 1380),
+    driver('bike', lanes(1360).bikes[0], 104),
+    driver('bike', lanes(1360).bikes[0], 104, 160),
+    driver('bike', lanes(1360).bikes[1], -96, 40),
+    driver('bike', lanes(1360).bikes[1], -96, 210),
+    // A coach each way: wait for the gap, or go through in a spin.
+    driver('coach', lanes(1360).near, 76, 0, 'coach'),
+    driver('coach', lanes(1360).far, -70, 180, 'coach'),
+    crate(120, 1590, 'push'),
+    // The fish stall's crates, and the gulls that are after them.
+    low('crates-1', 40, 1650),
+    low('crates-1', 76, 1654),
+    low('crates-1', 112, 1650),
+    low('crates-1', 148, 1654),
+    gull(1652, 88),
+    gull(1652, 88, 190),
+    tall('barraca-acai', 204, 1660),
+    thrown('parasol-orange', 110, 1700),
+    person('vendedor', 'idle', 60, 1740),
+    tall('barraca-milho', 60, 1810),
+    // Four oranges at once.
+    walker('orange', 1850, 110, 226, 60, 1),
+    walker('orange', 1857, 100, 220, 78, 1),
+    walker('orange', 1864, 120, 226, 52, 1),
+    walker('orange', 1871, 104, 216, 68, 1),
+    low('crates-1', 228, 1846),
+    hung('bandeirinhas', 60, 1940),
+    hung('bandeirinhas', 180, 1940),
+    low('cone', 60, 1942),
+    low('cone', 180, 1942),
+    crate(120, 1978, 'life'),
+    soft('lama', 60, 2030),
+    soft('lama', 180, 2034),
+    person('pescador', 'idle', 200, 2080),
+    tall('banca', 60, 2120),
+    hung('bandeirinhas', 60, 2170),
+    hung('bandeirinhas', 180, 2170),
+    walker('orange', 2168, 40, 200, 66, 1),
+    ...trail(120, 2190, 120, 2236, 3),
+    ...fair(2260),
   ],
 });
